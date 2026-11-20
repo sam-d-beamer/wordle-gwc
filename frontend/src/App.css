@@ -1,4 +1,21 @@
+.game-header {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 350px;
+  margin-inline: auto;
+  padding: 8px 12px;
+  background-color: #ecf4f3;
+  border-radius: 6px;
+  text-align: left;
+}
 
+.game-header p {
+  margin: 1px;
+}
+
+.game-header h1 {
+  text-align: left;
+}
 
 .game-board {
   display: grid;
@@ -8,6 +25,7 @@
   width: 100%;
   max-width: 350px;
   margin-inline: auto;
+  margin-block: 8px;
 }
 
 .game-board > div {
@@ -17,7 +35,7 @@
 
 .keyboard {
   width: 100%;
-  margin-top: 16px;
+  margin-block: 8px;
   display: grid;
   gap: 8px;
 }
