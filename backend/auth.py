@@ -23,7 +23,6 @@ from database import DatabaseConfigurationError, get_connection
 logger = logging.getLogger(__name__)
 
 auth_router = APIRouter(prefix="/auth")
-profile_router = APIRouter()
 
 SESSION_COOKIE = "wordle_session"
 BROWSER_COOKIE = "google_login_browser"
@@ -31,6 +30,7 @@ SESSION_SECONDS = 30 * 24 * 60 * 60
 LOGIN_SECONDS = 10 * 60
 TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9_-]{43}$")
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+NO_STORE = {"Cache-Control": "no-store"}
 
 
 @dataclass(frozen=True)
@@ -118,6 +118,13 @@ def current_player(cursor, request):
         (token_hash(token),),
     )
     return cursor.fetchone()
+
+
+def require_player(cursor, request):
+    player = current_player(cursor, request)
+    if player is None:
+        raise HTTPException(status_code=401, detail="Sign in to continue.", headers=NO_STORE)
+    return player
 
 
 def find_or_create_player(cursor, subject, name):
@@ -320,17 +327,3 @@ def logout(request: Request):
     response = Response(status_code=204)
     clear_cookie(response, SESSION_COOKIE)
     return no_store(response)
-
-
-@profile_router.get("/profile")
-def profile(request: Request, response: Response):
-    try:
-        with get_connection() as connection, connection.cursor() as cursor:
-            player = current_player(cursor, request)
-    except (DatabaseConfigurationError, mssql_python.Error) as error:
-        raise database_unavailable(error) from None
-
-    no_store(response)
-    if player is None:
-        raise HTTPException(status_code=401, detail="Sign in to view your profile.", headers=dict(response.headers))
-    return {"user": {"id": str(player[0]), "display_name": player[1], "joined_at": player[2].isoformat() + "Z"}}

@@ -20,6 +20,18 @@ Open the local URL printed by Vite. Run `npm test` for the Practice rules tests 
 
 Practice validates guesses against the five-letter entries from [ENABLE1](https://github.com/dolph/dictionary/blob/233d25a56b9ac8bef906916ccf091a976995cce0/enable1.txt), the public-domain word list compiled by M. Leo Cooper and Alan Beale. The Practice answers come from a small curated pool.
 
+## Play saved holes
+
+Signed-in players can open **Play** to play a hole that is saved to their Profile. FastAPI picks the word from a curated pool in `backend/data/answers.txt`, keeps the answer on the server until the hole ends, validates each guess against `backend/data/allowed_words.txt` (the same ENABLE1 list Practice uses), scores it, and records the result. Points follow the golf scale: guesses minus four when solved, and +3 when unsolved. A player has one unfinished hole at a time, so a refresh or a new device resumes it. Each guess carries the number the client expects, so a retried request is rejected instead of counted twice. Profile shows the player's totals and most recent holes, and no player can read another player's holes.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /games/current` | The unfinished hole, or `null` |
+| `POST /games` | Start a hole, or return the unfinished one |
+| `GET /games/{id}` | One of the player's own holes |
+| `POST /games/{id}/guesses` | Submit `{"word", "guess_number"}`; returns the updated hole |
+| `GET /profile` | Profile, totals, and recent holes |
+
 ## Profile and sign-in
 
 Set `VITE_API_BASE_URL` at build time when a compatible FastAPI backend is available. For local development, set it in `frontend/.env.local` (for example `VITE_API_BASE_URL=http://localhost:8000`) and restart Vite. It can be an HTTPS API origin or the path to a same-origin proxy such as `/api`. The frontend uses `GET /auth/me`, `GET /auth/google/login`, `GET /profile`, and `POST /auth/logout` relative to that base. The API owns the Google callback and the session cookie. A separate API origin needs credentialed CORS for the frontend origin. Keep Google secrets on the API server.
@@ -81,14 +93,14 @@ Pushing a tag like `api-v0.1.1` runs the image publishing workflow. GitHub Actio
 
 ## Apply the schema to Azure SQL
 
-Open the `wordle-gwc` **database** in the Azure portal, select **Query editor**, and sign in as the database administrator. If network access was disabled at creation, enable **Selected networks** under the logical server’s **Networking** settings and allow only your current public IP for this setup session. Remove the temporary IP rule when finished. Run [001_player_accounts.sql](database/migrations/001_player_accounts.sql) as one batch. The migration records its version and can be run again safely.
+Open the `wordle-gwc` **database** in the Azure portal, select **Query editor**, and sign in as the database administrator. If network access was disabled at creation, enable **Selected networks** under the logical server’s **Networking** settings and allow only your current public IP for this setup session. Remove the temporary IP rule when finished. Run each file in [database/migrations](database/migrations) in order (`001_player_accounts.sql`, then `002_saved_holes.sql`, and so on), each as one batch. Every migration records its version and can be run again safely.
 
-Verify the migration with:
+Verify the migrations with:
 
 ```sql
 SELECT DB_NAME() AS database_name, version, applied_at
 FROM dbo.schema_migrations
-WHERE version = '001_player_accounts';
+ORDER BY version;
 ```
 
-The initial migration creates players, provider identities, sessions, and pending OAuth login requests. Dates are stored in UTC. Session, state, and browser-token hashes use the 32 raw bytes of SHA-256. Game and score tables will be added with the gameplay backend.
+`001_player_accounts` creates players, provider identities, sessions, and pending OAuth login requests. `002_saved_holes` creates `games` and `game_guesses` for saved solo holes; a filtered unique index allows each player one unfinished hole, and check constraints keep points consistent with the result. Dates are stored in UTC. Session, state, and browser-token hashes use the 32 raw bytes of SHA-256.

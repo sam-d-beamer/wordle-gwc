@@ -5,3 +5,7 @@
 !main.py
 !auth.py
 !database.py
+!games.py
+!player_profile.py
+!wordle.py
+!data/
