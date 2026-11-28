@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
+import { googleLoginUrl, useAccount } from './account.js'
 import Home from './Home.jsx'
 import Practice from './Practice.jsx'
+import Profile from './Profile.jsx'
 import './App.css'
 
 const pages = [
   { id: 'home', label: 'Home' },
   { id: 'practice', label: 'Practice' },
   { id: 'leagues', label: 'Leagues', description: 'League play is coming soon.' },
-  { id: 'profile', label: 'Profile', description: 'Player profiles will be available when accounts launch.' },
+  { id: 'profile', label: 'Profile' },
   { id: 'leaderboards', label: 'Leaderboards', description: 'League standings will appear here when league play launches.' },
 ]
 
@@ -17,19 +19,28 @@ function getCurrentPage() {
 }
 
 export default function App() {
-  const [page, setPage] = useState(getCurrentPage)
+  const [loginFailed] = useState(() => new URLSearchParams(window.location.search).get('auth_error') === 'google')
+  const [page, setPage] = useState(() => loginFailed ? pages.find(({ id }) => id === 'profile') : getCurrentPage())
+  const account = useAccount()
   const previousPage = useRef(page)
   const screens = useRef(null)
   const practicing = page.id === 'practice'
 
   useEffect(() => {
+    if (loginFailed) {
+      const url = new URL(window.location.href)
+      url.searchParams.delete('auth_error')
+      url.hash = 'profile'
+      window.history.replaceState(window.history.state, '', url)
+    }
+
     function handleHashChange() {
       setPage(getCurrentPage())
     }
 
     window.addEventListener('hashchange', handleHashChange)
     return () => window.removeEventListener('hashchange', handleHashChange)
-  }, [])
+  }, [loginFailed])
 
   useEffect(() => {
     if (previousPage.current === page) return
@@ -47,14 +58,27 @@ export default function App() {
               {label}
             </a>
           ))}
+          {account.status !== 'loading' && (
+            <div className="account-nav">
+              {account.user ? (
+                <button type="button" className="account-action" onClick={account.signOut} disabled={account.signingOut}>
+                  {account.signingOut ? 'Signing out…' : 'Sign out'}
+                </button>
+              ) : (
+                <a className="account-action" href={account.googleEnabled ? googleLoginUrl : '#profile'}>Sign in</a>
+              )}
+            </div>
+          )}
         </nav>
       </header>
+      {account.signOutError && <p className="account-error" role="alert">{account.signOutError}</p>}
 
       <div ref={screens}>
         <div hidden={!practicing}>
           <Practice active={practicing} />
         </div>
         {page.id === 'home' && <Home />}
+        {page.id === 'profile' && <Profile account={account} loginFailed={loginFailed} />}
         {page.description && (
           <main className="pending-page">
             <h1 tabIndex={-1}>{page.label}</h1>
