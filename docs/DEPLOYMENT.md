@@ -1,0 +1,77 @@
+# Deploy Wordle Golf to Azure
+
+GitHub Actions builds the FastAPI image and publishes it to GitHub Container Registry (GHCR). Azure Container Apps runs the image, and FastAPI connects to Azure SQL through the app's system-assigned managed identity. Use the [local setup in the README](../README.md#run-fastapi-locally) for development.
+
+| Setting | Current value |
+| --- | --- |
+| Azure resource group | `wordle-gwc` |
+| Static Web App | `wordle-gwc` |
+| Frontend URL | `https://salmon-meadow-02d218400.6.azurestaticapps.net/` |
+| Container App | `wordle-gwc-api` in East Asia |
+| API URL | `https://wordle-gwc-api.calmfield-966fb40e.eastasia.azurecontainerapps.io` |
+| Public image repository | `ghcr.io/sam-d-beamer/wordle-gwc-api` |
+| Azure SQL server | `wordle-gwc.database.windows.net` |
+| Azure SQL database | `wordle-gwc` |
+
+## Deploy the frontend
+
+Pushes to `main` trigger the [frontend deployment workflow](https://github.com/sam-d-beamer/wordle-gwc/blob/main/.github/workflows/deploy-wordle-gwc.yml). It installs dependencies, runs the Practice tests, builds the Vite app from `frontend` into `frontend/dist`, and uploads the built files to Azure Static Web Apps. Pull requests targeting `main` run the frontend checks. Publishing uses the `AZURE_STATIC_WEB_APPS_API_TOKEN_WORDLE_GWC` GitHub repository secret.
+
+To verify a release, check that the workflow's publish step completed and reported the replacement hostname, then open the [live frontend](https://salmon-meadow-02d218400.6.azurestaticapps.net/) and check that Practice loads. The [first deployment from `main`](https://github.com/sam-d-beamer/wordle-gwc/actions/runs/46122157991) published successfully to this hostname.
+
+The workflow for the legacy Static Web App was retired in [PR #7](https://github.com/sam-d-beamer/wordle-gwc/pull/7). The legacy `world-gwc` resource group still contains the old Static Web App and SQL server. Check whether any data is needed from the old database before deleting the group.
+
+## Publish an API image
+
+Tag the commit you intend to deploy with a new `api-v` version. For example, to publish `0.1.2`, run the following from that commit.
+
+```powershell
+git tag api-v0.1.2
+git push origin api-v0.1.2
+```
+
+The [Publish FastAPI image workflow](../.github/workflows/publish-api-image.yml) builds the tagged commit for `linux/amd64`, tests `/health`, and pushes `ghcr.io/sam-d-beamer/wordle-gwc-api:0.1.2`. Wait for the workflow to succeed before selecting the new image tag in Azure.
+
+## Configure the Container App
+
+For a first deployment, create a Container App using the **Consumption** workload profile and a minimum replica count of `0`. For a release to the existing app, open **Revisions and replicas → Create new revision**, edit the existing container, and select the new image tag.
+
+- For the public GHCR image, select **Docker Hub or other registries** and **Public**. If Azure presents separate registry and image fields, use `ghcr.io` and `sam-d-beamer/wordle-gwc-api:<version>`. If it presents one field, enter the full image reference including `ghcr.io`.
+- Enable external HTTP ingress on target port `8000` and keep **Insecure connections** off so the public endpoint uses HTTPS. Use `/health` for HTTP health probes. [Container Apps ingress settings](https://learn.microsoft.com/en-us/azure/container-apps/ingress-how-to)
+- In the container's **Environment variables**, set `WORDLE_GWC_DB_SERVER` to `wordle-gwc.database.windows.net`. Save the container settings and create the revision. Confirm the revision is running and serving traffic. [Container App environment variables](https://learn.microsoft.com/en-us/azure/container-apps/environment-variables#add-environment-variables-on-existing-container-apps)
+
+## Set up Azure SQL access
+
+Set up the app's database access once per managed identity and database. A release using the same app identity can reuse it.
+
+The legacy `world-gwc.database.windows.net` server also has a database named `wordle-gwc`. Check that the target server is `wordle-gwc.database.windows.net` before running SQL or changing firewall settings.
+
+1. Open **Container Apps → wordle-gwc-api → Identity → System assigned**. Turn the identity on, save, and copy its **Object (principal) ID**. [Container Apps managed identities](https://learn.microsoft.com/en-us/azure/container-apps/managed-identity)
+2. Open **SQL servers → wordle-gwc → Networking → Public access**. The current deployment uses **Selected networks** with **Allow Azure services and resources to access this server** enabled. This firewall setting allows resources in other Azure subscriptions to reach the SQL endpoint. Entra authentication and database permissions still control sign-in and access. [Azure SQL network access controls](https://learn.microsoft.com/en-us/azure/azure-sql/database/network-access-controls-overview#allow-azure-services)
+3. Open **Query editor** on the `wordle-gwc` database and sign in with the Microsoft Entra admin account. If prompted, allowlist your current public IP temporarily. If the app user is missing, run the following with the Container App's object ID in place of the placeholder. Remove the temporary admin IP rule when finished. [Azure SQL Query Editor](https://learn.microsoft.com/en-us/azure/azure-sql/database/query-editor) · [CREATE USER reference](https://learn.microsoft.com/en-us/sql/t-sql/statements/create-user-transact-sql?view=azuresqldb-current)
+
+   ```sql
+   CREATE USER [wordle-gwc-api]
+   FROM EXTERNAL PROVIDER
+   WITH OBJECT_ID = '<container-app-principal-id>';
+   ```
+
+The deployed API uses managed identity and needs no SQL password. The current `/ready` endpoint runs `SELECT 1`, so the app needs permission to connect. Grant table permissions as the API starts using those tables. Apply [schema migrations](../README.md#apply-the-schema-to-azure-sql) separately.
+
+## Verify and troubleshoot
+
+| Endpoint | Expected result |
+| --- | --- |
+| [`/health`](https://wordle-gwc-api.calmfield-966fb40e.eastasia.azurecontainerapps.io/health) | HTTP 200 and `{"status":"ok"}` when FastAPI is running |
+| [`/ready`](https://wordle-gwc-api.calmfield-966fb40e.eastasia.azurecontainerapps.io/ready) | HTTP 200 and `{"status":"ready"}` after a successful SQL query |
+
+If `/health` succeeds and `/ready` keeps returning 503 after Azure SQL has had time to resume, verify that the active revision has the correct `WORDLE_GWC_DB_SERVER` value, the app identity is enabled, and the SQL server allows the connection. For a SQL login failure, run this in Query Editor on the target database.
+
+```sql
+SELECT DB_NAME() AS database_name, name, type_desc,
+       TRY_CONVERT(uniqueidentifier, sid) AS identity_id
+FROM sys.database_principals
+WHERE name = N'wordle-gwc-api';
+```
+
+If it returns zero rows when run as the Entra admin, create the database user as shown above and retry `/ready`. Changes to the database user take effect without deploying a new app revision.
