@@ -1,0 +1,217 @@
+import { useCallback, useEffect, useState } from 'react'
+import { accountRequest, googleLoginUrl } from './account.js'
+import { GameBoard, GuessAnnouncement, Keyboard } from './GameBoard.jsx'
+import { getGameKey } from './keyboard.js'
+import { describeFinishedHole, formatPoints, nextDraft } from './play.js'
+import { MAX_GUESSES, WORD_LENGTH } from './practice.js'
+
+const jsonHeaders = { 'Content-Type': 'application/json' }
+
+export default function Play({ account }) {
+  const { user, expireSession } = account
+  const userId = user?.id
+  const [hole, setHole] = useState(null)
+  const [draft, setDraft] = useState('')
+  const [message, setMessage] = useState('')
+  const [status, setStatus] = useState('loading')
+  const [busy, setBusy] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const playing = hole?.status === 'in_progress'
+
+  useEffect(() => {
+    if (!userId) return
+    const controller = new AbortController()
+
+    async function loadCurrentHole() {
+      try {
+        const response = await accountRequest('/games/current', { signal: controller.signal })
+        if (controller.signal.aborted) return
+        if (response.status === 401) {
+          expireSession()
+          return
+        }
+        if (!response.ok) throw new Error('Hole request failed')
+        const { game } = await response.json()
+        if (controller.signal.aborted) return
+        setHole(game)
+        setStatus('ready')
+      } catch {
+        if (!controller.signal.aborted) setStatus('error')
+      }
+    }
+
+    loadCurrentHole()
+    return () => controller.abort()
+  }, [attempt, expireSession, userId])
+
+  const startHole = useCallback(async () => {
+    setBusy(true)
+    setMessage('')
+    try {
+      const response = await accountRequest('/games', { method: 'POST' })
+      if (response.status === 401) {
+        expireSession()
+        return
+      }
+      if (!response.ok) throw new Error('Start request failed')
+      const { game } = await response.json()
+      setHole(game)
+      setDraft('')
+    } catch {
+      setMessage('Could not start a hole. Check your connection and try again.')
+    } finally {
+      setBusy(false)
+    }
+  }, [expireSession])
+
+  const refreshHole = useCallback(async (id) => {
+    const response = await accountRequest(`/games/${id}`)
+    if (response.status === 401) {
+      expireSession()
+      return
+    }
+    if (!response.ok) throw new Error('Refresh failed')
+    const { game } = await response.json()
+    setHole(game)
+    setDraft('')
+  }, [expireSession])
+
+  const submitGuess = useCallback(async () => {
+    if (draft.length !== WORD_LENGTH) {
+      setMessage('Enter a five-letter word.')
+      return
+    }
+    setBusy(true)
+    try {
+      const response = await accountRequest(`/games/${hole.id}/guesses`, {
+        method: 'POST',
+        headers: jsonHeaders,
+        body: JSON.stringify({ word: draft, guess_number: hole.guesses.length + 1 }),
+      })
+      if (response.status === 401) {
+        expireSession()
+      } else if (response.status === 422) {
+        setMessage("That word isn't in the word list.")
+      } else if (response.status === 409) {
+        await refreshHole(hole.id)
+        setMessage('Your board was out of date, so it has been refreshed.')
+      } else if (!response.ok) {
+        throw new Error('Guess request failed')
+      } else {
+        const { game } = await response.json()
+        setHole(game)
+        setDraft('')
+        setMessage('')
+      }
+    } catch {
+      setMessage('Could not reach the server. Your guess has not been counted, so try Enter again.')
+    } finally {
+      setBusy(false)
+    }
+  }, [draft, expireSession, hole, refreshHole])
+
+  useEffect(() => {
+    if (!playing || busy) return
+
+    function handleKeyDown(event) {
+      if (event.defaultPrevented) return
+      const key = getGameKey(event)
+      if (!key) return
+      if (key === 'Enter' && event.target instanceof Element && event.target.closest('button, a')) return
+
+      event.preventDefault()
+      if (key === 'Enter') {
+        submitGuess()
+      } else {
+        setMessage('')
+        setDraft((current) => nextDraft(current, key))
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [busy, playing, submitGuess])
+
+  function handleScreenKey(key) {
+    if (!playing || busy) return
+    if (key === 'Enter') {
+      submitGuess()
+    } else {
+      setMessage('')
+      setDraft((current) => nextDraft(current, key))
+    }
+  }
+
+  let body
+  if (account.status === 'loading' || (user && status === 'loading')) {
+    body = <p role="status">Loading your hole…</p>
+  } else if (account.status === 'error') {
+    body = (
+      <>
+        <p role="alert">Could not check your sign-in status.</p>
+        <button className="next-hole" type="button" onClick={account.retry}>Retry</button>
+      </>
+    )
+  } else if (!user) {
+    body = (
+      <section className="profile-card" aria-label="Sign in required">
+        <h2>Sign in to save your holes</h2>
+        {account.sessionExpired && <p role="status">Your session expired. Sign in again to keep playing.</p>}
+        <p>Saved holes are scored by the server and appear on your Profile. You can still <a href="#practice">play Practice as a guest</a>.</p>
+        {account.googleEnabled ? (
+          <a className="account-button" href={googleLoginUrl}>Continue with Google</a>
+        ) : (
+          <button className="account-button" type="button" disabled>Continue with Google</button>
+        )}
+      </section>
+    )
+  } else if (status === 'error') {
+    body = (
+      <>
+        <p role="alert">Could not load your hole.</p>
+        <button className="next-hole" type="button" onClick={() => {
+          setStatus('loading')
+          setAttempt((previous) => previous + 1)
+        }}>Retry</button>
+      </>
+    )
+  } else if (!hole) {
+    body = (
+      <>
+        <p className="practice-hint">Play a hole that is saved to your Profile. The server picks the word and scores every guess.</p>
+        <button className="next-hole" type="button" onClick={startHole} disabled={busy}>Start a hole</button>
+        {message && <p role="alert">{message}</p>}
+      </>
+    )
+  } else {
+    const finished = !playing
+    body = (
+      <>
+        <div className="game-header">
+          <p>Guesses left <strong>{MAX_GUESSES - hole.guesses.length}/{MAX_GUESSES}</strong></p>
+        </div>
+        <GameBoard guesses={hole.guesses} draft={draft} />
+        <div className="game-status" role="status">
+          {finished ? describeFinishedHole(hole) : message}
+          {finished && <strong> {formatPoints(hole.points)} golf points.</strong>}
+          {!finished && !message && <GuessAnnouncement guess={hole.guesses.at(-1)} />}
+        </div>
+        <Keyboard guesses={hole.guesses} disabled={finished || busy} onKey={handleScreenKey} />
+        {finished && (
+          <>
+            <button className="next-hole" type="button" onClick={startHole} disabled={busy}>Play another hole</button>
+            {message && <p role="alert">{message}</p>}
+          </>
+        )}
+        <p className="practice-hint">Four guesses is par. This hole is saved to your Profile when it ends.</p>
+      </>
+    )
+  }
+
+  return (
+    <main className="practice play">
+      <h1 tabIndex={-1}>Play</h1>
+      {body}
+    </main>
+  )
+}

@@ -13,7 +13,8 @@ WORKDIR /app
 
 COPY pyproject.toml uv.lock ./
 RUN --mount=from=uv,source=/uv,target=/bin/uv uv sync --locked --no-dev --no-cache
-COPY main.py auth.py database.py ./
+COPY main.py auth.py database.py games.py player_profile.py wordle.py ./
+COPY data ./data
 
 USER 10001:10001
 EXPOSE 8000

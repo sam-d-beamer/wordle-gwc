@@ -5,81 +5,17 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
-from uuid import uuid4
 
-import mssql_python
 import requests
 from fastapi.testclient import TestClient
 
 import auth
-from database import DatabaseConfigurationError, get_connection
+from database import get_connection
 from main import app
-
-APP_ORIGIN = "http://localhost:5173"
-SETTINGS = {
-    "GOOGLE_CLIENT_ID": "test-client.apps.googleusercontent.com",
-    "GOOGLE_CLIENT_SECRET": "test-secret",
-    "APP_ORIGIN": APP_ORIGIN,
-    "API_ORIGIN": "http://localhost:8000",
-}
+from support import APP_ORIGIN, AccountTestCase, scalar
 
 
-def database_available():
-    try:
-        with get_connection() as connection, connection.cursor() as cursor:
-            cursor.execute("SELECT COUNT(*) FROM dbo.player_sessions")
-            cursor.fetchone()
-        return True
-    except (DatabaseConfigurationError, mssql_python.Error):
-        return False
-
-
-def scalar(sql, *params):
-    with get_connection() as connection, connection.cursor() as cursor:
-        cursor.execute(sql, params)
-        return cursor.fetchone()[0]
-
-
-@unittest.skipUnless(database_available(), "Local SQL Server with migration 001 is required.")
-class AccountTests(unittest.TestCase):
-    def setUp(self):
-        patcher = patch.dict(os.environ, SETTINGS)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        self.client = TestClient(app, follow_redirects=False)
-        self.addCleanup(self.client.close)
-        self.subjects = []
-        self.addCleanup(self.delete_test_players)
-
-    def delete_test_players(self):
-        with get_connection() as connection, connection.cursor() as cursor:
-            for subject in self.subjects:
-                cursor.execute(
-                    """
-                    DELETE p FROM dbo.players AS p
-                    JOIN dbo.player_identities AS i ON i.player_id = p.id
-                    WHERE i.provider = 'google' AND i.provider_user_id = ?
-                    """,
-                    (subject,),
-                )
-
-    def new_subject(self):
-        subject = f"test-{uuid4()}"
-        self.subjects.append(subject)
-        return subject
-
-    def start_login(self, client=None):
-        response = (client or self.client).get("/auth/google/login")
-        self.assertEqual(response.status_code, 302)
-        return response, parse_qs(urlsplit(response.headers["location"]).query)
-
-    def sign_in(self, subject, name="Ada Lovelace", client=None):
-        client = client or self.client
-        _, query = self.start_login(client)
-        claims = {"sub": subject, "name": name}
-        with patch("auth.exchange_google_code", return_value=claims):
-            return client.get("/auth/google/callback", params={"state": query["state"][0], "code": "one-use-code"})
-
+class AccountTests(AccountTestCase):
     def test_login_redirects_to_google_with_pkce_and_a_browser_cookie(self):
         response, query = self.start_login()
 
@@ -219,10 +155,20 @@ class CorsTests(unittest.TestCase):
         with TestClient(configured_app) as client:
             allowed = client.get("/health", headers={"Origin": APP_ORIGIN})
             other = client.get("/health", headers={"Origin": "https://evil.example"})
+            preflight = client.options(
+                "/games/1/guesses",
+                headers={
+                    "Origin": APP_ORIGIN,
+                    "Access-Control-Request-Method": "POST",
+                    "Access-Control-Request-Headers": "content-type",
+                },
+            )
 
         self.assertEqual(allowed.headers["access-control-allow-origin"], APP_ORIGIN)
         self.assertEqual(allowed.headers["access-control-allow-credentials"], "true")
         self.assertNotIn("access-control-allow-origin", other.headers)
+        self.assertEqual(preflight.status_code, 200)
+        self.assertIn("content-type", preflight.headers["access-control-allow-headers"].lower())
 
 
 if __name__ == "__main__":

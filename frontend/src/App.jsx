@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { googleLoginUrl, useAccount } from './account.js'
 import Home from './Home.jsx'
+import Play from './Play.jsx'
 import Practice from './Practice.jsx'
 import Profile from './Profile.jsx'
 import './App.css'
@@ -8,6 +9,7 @@ import './App.css'
 const pages = [
   { id: 'home', label: 'Home' },
   { id: 'practice', label: 'Practice' },
+  { id: 'play', label: 'Play' },
   { id: 'leagues', label: 'Leagues', description: 'League play is coming soon.' },
   { id: 'profile', label: 'Profile' },
   { id: 'leaderboards', label: 'Leaderboards', description: 'League standings will appear here when league play launches.' },
@@ -78,6 +80,7 @@ export default function App() {
           <Practice active={practicing} />
         </div>
         {page.id === 'home' && <Home />}
+        {page.id === 'play' && <Play key={account.user?.id ?? 'guest'} account={account} />}
         {page.id === 'profile' && <Profile account={account} loginFailed={loginFailed} />}
         {page.description && (
           <main className="pending-page">
