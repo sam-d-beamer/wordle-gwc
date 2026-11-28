@@ -32,6 +32,10 @@ Signed-in players can open **Play** to play a hole that is saved to their Profil
 | `POST /games/{id}/guesses` | Submit `{"word", "guess_number"}`; returns the updated hole |
 | `GET /profile` | Profile, totals, and recent holes |
 
+## League scoring rules
+
+[backend/league_scoring.py](backend/league_scoring.py) implements the defined parts of [RULESET_1](rulesets/RULESET_1.md) as pure, tested functions: golf points, phases and starting-word rules, selector rotation, Skins jackpots, Speedle, MFC and HMO eligibility, HMO letter classification, round closing, series wins, and league-local play dates. It has no database or HTTP code. Rules the league hasn't decided, such as how Skins winners are chosen or who wins a tied round, are not guessed: they appear as `PENDING` outcomes or as provisional standings.
+
 ## Profile and sign-in
 
 Set `VITE_API_BASE_URL` at build time when a compatible FastAPI backend is available. For local development, set it in `frontend/.env.local` (for example `VITE_API_BASE_URL=http://localhost:8000`) and restart Vite. It can be an HTTPS API origin or the path to a same-origin proxy such as `/api`. The frontend uses `GET /auth/me`, `GET /auth/google/login`, `GET /profile`, and `POST /auth/logout` relative to that base. The API owns the Google callback and the session cookie. A separate API origin needs credentialed CORS for the frontend origin. Keep Google secrets on the API server.
