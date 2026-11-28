@@ -37,6 +37,8 @@ jobs:
 
       - name: Build frontend
         working-directory: frontend
+        env:
+          VITE_API_BASE_URL: https://api.wordle-gwc.com
         run: npm run build
 
       - name: Publish to the replacement Azure Static Web App
