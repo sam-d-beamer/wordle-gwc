@@ -1,0 +1,44 @@
+name: Publish FastAPI image
+
+on:
+  push:
+    tags: ['api-v*']
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build the Linux API image
+        id: build
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/wordle-gwc-api:${GITHUB_REF_NAME#api-v}"
+          docker build --platform linux/amd64 --tag "$image" ./backend
+          printf 'image=%s\n' "$image" >> "$GITHUB_OUTPUT"
+
+      - name: Check the container health endpoint
+        env:
+          IMAGE: ${{ steps.build.outputs.image }}
+        run: |
+          container=$(docker run --rm --detach --publish 127.0.0.1:18080:8000 "$IMAGE")
+          trap 'docker stop "$container" >/dev/null' EXIT
+          if ! curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 1 --max-time 3 http://127.0.0.1:18080/health; then
+            docker logs "$container"
+            exit 1
+          fi
+
+      - name: Push the image to GitHub Container Registry
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ${{ steps.build.outputs.image }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE"

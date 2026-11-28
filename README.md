@@ -38,6 +38,32 @@ docker compose run --rm db-migrate
 
 Connect to `127.0.0.1,1433` with database `wordle-gwc` and user `sa` for local setup. Use the password from `.env`. Set `WORDLE_GWC_DB_PORT` if you need a different host port. The named volume keeps the database when the container is recreated. Run `docker compose stop db` to stop it.
 
+## Run FastAPI locally
+
+With the Docker database running, use [uv](https://docs.astral.sh/uv/) to start the API from the repository root:
+
+```powershell
+cd backend
+uv sync --locked
+uv run --locked uvicorn main:app --reload
+```
+
+FastAPI reads the local SQL password and optional port from the same root `.env` as Docker Compose. Open `http://localhost:8000/docs` to try the endpoints. If port 8000 is busy, add `--port 8001` to the Uvicorn command and use port 8001 in the browser.
+
+`GET /health` checks that the API is running. `GET /ready` runs a SQL query and returns HTTP 503 if the database is unavailable. Run `uv run --locked python -m unittest discover -s tests -v` from `backend` to run the API tests.
+
+## Build the FastAPI container
+
+From the repository root, run:
+
+```powershell
+docker build --platform linux/amd64 -t wordle-gwc-api:0.1.1 ./backend
+```
+
+The container listens on port 8000. See the [Azure deployment runbook](docs/DEPLOYMENT.md) for frontend publishing, Azure Container Apps, and database connectivity.
+
+Pushing a tag like `api-v0.1.1` runs the image publishing workflow. GitHub Actions builds the tagged commit, checks `/health`, and publishes the corresponding version to `ghcr.io/sam-d-beamer/wordle-gwc-api`.
+
 ## Apply the schema to Azure SQL
 
 Open the `wordle-gwc` **database** in the Azure portal, select **Query editor**, and sign in as the database administrator. If network access was disabled at creation, enable **Selected networks** under the logical server’s **Networking** settings and allow only your current public IP for this setup session. Remove the temporary IP rule when finished. Run [001_player_accounts.sql](database/migrations/001_player_accounts.sql) as one batch. The migration records its version and can be run again safely.
