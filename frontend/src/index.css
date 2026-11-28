@@ -1,6 +1,16 @@
+:root {
+  --page-background: #f7f7fd;
+  --ink: #171c36;
+  --muted: #515875;
+  --accent: #493dc4;
+  --accent-hover: #362ca3;
+  --accent-soft: #ebe9fd;
+  --line: #dedff0;
+}
+
 body {
   font-family: system-ui, sans-serif;
   margin: 0;
-  background: #f5f8f4;
-  color: #1e3529;
+  background: var(--page-background);
+  color: var(--ink);
 }
