@@ -45,5 +45,18 @@ services:
       - >-
         IF DB_ID(N'wordle-gwc') IS NULL EXEC(N'CREATE DATABASE [wordle-gwc]');
 
+  db-migrate:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    profiles: [setup]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SQLCMDPASSWORD: ${WORDLE_GWC_DB_PASSWORD:?Set WORDLE_GWC_DB_PASSWORD in .env}
+    volumes:
+      - ./database/migrations:/migrations:ro
+    entrypoint: ["/opt/mssql-tools18/bin/sqlcmd"]
+    command: [-S, db, -U, sa, -C, -b, -d, wordle-gwc, -i, /migrations/001_player_accounts.sql]
+
 volumes:
   sql-data:

@@ -33,6 +33,21 @@ Start Docker Desktop in Linux-container mode. On first setup, copy `.env.example
 ```powershell
 docker compose up -d --wait db
 docker compose run --rm db-init
+docker compose run --rm db-migrate
 ```
 
 Connect to `127.0.0.1,1433` with database `wordle-gwc` and user `sa` for local setup. Use the password from `.env`. Set `WORDLE_GWC_DB_PORT` if you need a different host port. The named volume keeps the database when the container is recreated. Run `docker compose stop db` to stop it.
+
+## Apply the schema to Azure SQL
+
+Open the `wordle-gwc` **database** in the Azure portal, select **Query editor**, and sign in as the database administrator. If network access was disabled at creation, enable **Selected networks** under the logical server’s **Networking** settings and allow only your current public IP for this setup session. Remove the temporary IP rule when finished. Run [001_player_accounts.sql](database/migrations/001_player_accounts.sql) as one batch. The migration records its version and can be run again safely.
+
+Verify the migration with:
+
+```sql
+SELECT DB_NAME() AS database_name, version, applied_at
+FROM dbo.schema_migrations
+WHERE version = '001_player_accounts';
+```
+
+The initial migration creates players, provider identities, sessions, and pending OAuth login requests. Dates are stored in UTC. Session, state, and browser-token hashes use the 32 raw bytes of SHA-256. Game and score tables will be added with the gameplay backend.
