@@ -506,6 +506,67 @@
   font-size: 0.875rem;
 }
 
+.league-holes h3,
+.profile-card h3 {
+  margin: 20px 0 8px;
+  font-size: 1rem;
+}
+
+.league-hole {
+  display: grid;
+  gap: 8px;
+}
+
+.league-hole p {
+  margin: 0;
+}
+
+.league-board {
+  --tile: 44px;
+  --key-height: 42px;
+  padding: 4px 0;
+}
+
+.badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #f4d178;
+  color: #2b220f;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.player-states {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.decision {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px dashed #abaec7;
+  border-radius: 10px;
+}
+
+.hole-breakdown summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.hole-breakdown h4 {
+  margin: 12px 0 4px;
+  font-size: 0.95rem;
+}
+
+.hole-breakdown p {
+  margin: 0 0 6px;
+  font-size: 0.85rem;
+}
+
 @media (max-width: 720px) {
   .home {
     grid-template-columns: 1fr;

@@ -7,6 +7,9 @@
 !database.py
 !games.py
 !leagues.py
+!league_play.py
+!league_scoring.py
+!league_standings.py
 !player_profile.py
 !wordle.py
 !data/

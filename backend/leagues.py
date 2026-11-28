@@ -239,6 +239,12 @@ def leave_league(league_id: UUID, request: Request):
                 raise error(404, "League not found.")
             if role == "owner":
                 raise error(409, "The owner can't leave their league.")
+            # Leaving mid-hole would change who the hole is scored against; how absences work is undecided.
+            cursor.execute(
+                "SELECT 1 FROM dbo.league_holes WHERE league_id = ? AND status = 'open'", (str(league_id),)
+            )
+            if cursor.fetchone():
+                raise error(409, "You can leave once the current hole is finished.")
             cursor.execute(
                 "DELETE FROM dbo.league_members WHERE league_id = ? AND player_id = ?",
                 (str(league_id), str(player_id)),
