@@ -9,6 +9,7 @@ dependencies = [
     "mssql-python>=1.17",
     "python-dotenv",
     "requests>=2.34.2",
+    "tzdata>=2026.6",
     "uvicorn",
 ]
 
