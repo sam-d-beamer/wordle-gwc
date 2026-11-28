@@ -32,6 +32,20 @@ Signed-in players can open **Play** to play a hole that is saved to their Profil
 | `POST /games/{id}/guesses` | Submit `{"word", "guess_number"}`; returns the updated hole |
 | `GET /profile` | Profile, totals, and recent holes |
 
+## Leagues
+
+Signed-in players can open **Play → Leagues** to create a league, join one with an invite code, and see its members. A league has a name, a timezone (it decides each hole's authoritative date; the league hasn't confirmed one yet, so it defaults to `Australia/Sydney` and can be set when creating), a ruleset version, and a join code written as `XXXX-XXXX` using letters and digits that are hard to confuse. The creator is the one owner, and members are ordered by when they joined, which the phase selector rotation will use later. Only members can see a league or its code, and anyone else gets "not found". Joining is safe to repeat, joins are serialised so the cap holds, a player can own up to 5 leagues, and a league holds up to 30 players. Members can leave; the owner can't.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /leagues` | Leagues the player belongs to |
+| `POST /leagues` | Create a league `{"name", "timezone"?}` |
+| `POST /leagues/join` | Join with `{"code"}` |
+| `GET /leagues/{id}` | League details and members (members only) |
+| `POST /leagues/{id}/leave` | Leave a league |
+
+Holes, competition scoring and standings come next and will build on the pure rules in `league_scoring.py`.
+
 ## League scoring rules
 
 [backend/league_scoring.py](backend/league_scoring.py) implements the defined parts of [RULESET_1](rulesets/RULESET_1.md) as pure, tested functions: golf points, phases and starting-word rules, selector rotation, Skins jackpots, Speedle, MFC and HMO eligibility, HMO letter classification, round closing, series wins, and league-local play dates. It has no database or HTTP code. Rules the league hasn't decided, such as how Skins winners are chosen or who wins a tied round, are not guessed: they appear as `PENDING` outcomes or as provisional standings.
@@ -107,4 +121,4 @@ FROM dbo.schema_migrations
 ORDER BY version;
 ```
 
-`001_player_accounts` creates players, provider identities, sessions, and pending OAuth login requests. `002_saved_holes` creates `games` and `game_guesses` for saved solo holes; a filtered unique index allows each player one unfinished hole, and check constraints keep points consistent with the result. Dates are stored in UTC. Session, state, and browser-token hashes use the 32 raw bytes of SHA-256.
+`001_player_accounts` creates players, provider identities, sessions, and pending OAuth login requests. `002_saved_holes` creates `games` and `game_guesses` for saved solo holes; a filtered unique index allows each player one unfinished hole, and check constraints keep points consistent with the result. `003_leagues` creates `leagues` and `league_members`, with a unique join code per league and a filtered unique index that allows exactly one owner per league. Dates are stored in UTC. Session, state, and browser-token hashes use the 32 raw bytes of SHA-256.
