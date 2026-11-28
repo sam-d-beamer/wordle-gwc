@@ -6,7 +6,7 @@ GitHub Actions builds the FastAPI image and publishes it to GitHub Container Reg
 | --- | --- |
 | Azure resource group | `wordle-gwc` |
 | Static Web App | `wordle-gwc` |
-| Frontend URL | `https://app.wordle-gwc.com` (also `https://salmon-meadow-02d218400.6.azurestaticapps.net/`) |
+| Frontend URL | `https://wordle-gwc.com` (also `https://salmon-meadow-02d218400.6.azurestaticapps.net/`) |
 | Container App | `wordle-gwc-api` in East Asia |
 | API URL | `https://api.wordle-gwc.com` (also `https://wordle-gwc-api.calmfield-966fb40e.eastasia.azurecontainerapps.io`) |
 | Public image repository | `ghcr.io/sam-d-beamer/wordle-gwc-api` |
@@ -19,17 +19,18 @@ GitHub Actions builds the FastAPI image and publishes it to GitHub Container Reg
 
 | Record | Type | Target |
 | --- | --- | --- |
-| `app` | CNAME | `salmon-meadow-02d218400.6.azurestaticapps.net` |
+| `@` (apex) | CNAME | `salmon-meadow-02d218400.6.azurestaticapps.net` (Cloudflare flattens it at the apex) |
+| `@` (apex) | TXT | The validation token Azure issues for the apex domain |
 | `api` | CNAME | `wordle-gwc-api.calmfield-966fb40e.eastasia.azurecontainerapps.io` |
 | `asuid.api` | TXT | The Container App's custom domain verification ID |
 
-Both domains use free Azure-managed certificates. To recreate them, add the DNS records, then run `az staticwebapp hostname set -n wordle-gwc -g wordle-gwc --hostname app.wordle-gwc.com --validation-method cname-delegation` and `az containerapp hostname add` followed by `az containerapp hostname bind --validation-method CNAME` for `api.wordle-gwc.com`. Certificate issuance can take up to 20 minutes.
+Both domains use free Azure-managed certificates. To recreate the frontend domain, run `az staticwebapp hostname set -n wordle-gwc -g wordle-gwc --hostname wordle-gwc.com --validation-method dns-txt-token --no-wait`, read the token with `az staticwebapp hostname show -n wordle-gwc -g wordle-gwc --hostname wordle-gwc.com --query validationToken`, add it as the apex TXT record, and add the apex CNAME. Azure can take 10 minutes or more to validate an apex domain. For the API, add the DNS records, then run `az containerapp hostname add` followed by `az containerapp hostname bind --validation-method CNAME` for `api.wordle-gwc.com`. Certificate issuance can take up to 20 minutes.
 
 ## Deploy the frontend
 
 Pushes to `main` trigger the [frontend deployment workflow](https://github.com/sam-d-beamer/wordle-gwc/blob/main/.github/workflows/deploy-wordle-gwc.yml). It installs dependencies, runs the Practice tests, builds the Vite app from `frontend` into `frontend/dist`, and uploads the built files to Azure Static Web Apps. Pull requests targeting `main` run the frontend checks. Publishing uses the `AZURE_STATIC_WEB_APPS_API_TOKEN_WORDLE_GWC` GitHub repository secret.
 
-To verify a release, check that the workflow's publish step completed and reported the replacement hostname, then open the [live frontend](https://salmon-meadow-02d218400.6.azurestaticapps.net/) and check that Practice loads. The [first deployment from `main`](https://github.com/sam-d-beamer/wordle-gwc/actions/runs/46122157991) published successfully to this hostname.
+To verify a release, check that the workflow's publish step completed and reported the replacement hostname, then open the [live frontend](https://wordle-gwc.com/) and check that Practice loads. The [first deployment from `main`](https://github.com/sam-d-beamer/wordle-gwc/actions/runs/46122157991) published successfully to this hostname.
 
 The workflow for the legacy Static Web App was retired in [PR #7](https://github.com/sam-d-beamer/wordle-gwc/pull/7). The legacy `world-gwc` resource group still contains the old Static Web App and SQL server. Check whether any data is needed from the old database before deleting the group.
 
@@ -51,7 +52,7 @@ For a first deployment, create a Container App using the **Consumption** workloa
 - For the public GHCR image, select **Docker Hub or other registries** and **Public**. If Azure presents separate registry and image fields, use `ghcr.io` and `sam-d-beamer/wordle-gwc-api:<version>`. If it presents one field, enter the full image reference including `ghcr.io`.
 - Enable external HTTP ingress on target port `8000` and keep **Insecure connections** off so the public endpoint uses HTTPS. Use `/health` for HTTP health probes. [Container Apps ingress settings](https://learn.microsoft.com/en-us/azure/container-apps/ingress-how-to)
 - In the container's **Environment variables**, set `WORDLE_GWC_DB_SERVER` to `wordle-gwc.database.windows.net`. Save the container settings and create the revision. Confirm the revision is running and serving traffic. [Container App environment variables](https://learn.microsoft.com/en-us/azure/container-apps/environment-variables#add-environment-variables-on-existing-container-apps)
-- For Google sign-in, also set `APP_ORIGIN=https://app.wordle-gwc.com`, `API_ORIGIN=https://api.wordle-gwc.com`, and `GOOGLE_CLIENT_ID`. Store the Google client secret as a Container App secret named `google-client-secret` and expose it as the `GOOGLE_CLIENT_SECRET` environment variable by secret reference. The Google OAuth client needs `https://api.wordle-gwc.com/auth/google/callback` as an authorized redirect URI.
+- For Google sign-in, also set `APP_ORIGIN=https://wordle-gwc.com`, `API_ORIGIN=https://api.wordle-gwc.com`, and `GOOGLE_CLIENT_ID`. Store the Google client secret as a Container App secret named `google-client-secret` and expose it as the `GOOGLE_CLIENT_SECRET` environment variable by secret reference. The Google OAuth client needs `https://api.wordle-gwc.com/auth/google/callback` as an authorized redirect URI.
 
 ## Set up Azure SQL access
 
