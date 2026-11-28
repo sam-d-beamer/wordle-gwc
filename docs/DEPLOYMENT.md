@@ -6,12 +6,24 @@ GitHub Actions builds the FastAPI image and publishes it to GitHub Container Reg
 | --- | --- |
 | Azure resource group | `wordle-gwc` |
 | Static Web App | `wordle-gwc` |
-| Frontend URL | `https://salmon-meadow-02d218400.6.azurestaticapps.net/` |
+| Frontend URL | `https://app.wordle-gwc.com` (also `https://salmon-meadow-02d218400.6.azurestaticapps.net/`) |
 | Container App | `wordle-gwc-api` in East Asia |
-| API URL | `https://wordle-gwc-api.calmfield-966fb40e.eastasia.azurecontainerapps.io` |
+| API URL | `https://api.wordle-gwc.com` (also `https://wordle-gwc-api.calmfield-966fb40e.eastasia.azurecontainerapps.io`) |
 | Public image repository | `ghcr.io/sam-d-beamer/wordle-gwc-api` |
 | Azure SQL server | `wordle-gwc.database.windows.net` |
 | Azure SQL database | `wordle-gwc` |
+
+## Custom domains
+
+`wordle-gwc.com` uses Cloudflare DNS. Keep every record **DNS-only** (grey cloud) so Azure can validate and renew its certificates. The frontend and API share a registrable domain, so the session cookie is first-party.
+
+| Record | Type | Target |
+| --- | --- | --- |
+| `app` | CNAME | `salmon-meadow-02d218400.6.azurestaticapps.net` |
+| `api` | CNAME | `wordle-gwc-api.calmfield-966fb40e.eastasia.azurecontainerapps.io` |
+| `asuid.api` | TXT | The Container App's custom domain verification ID |
+
+Both domains use free Azure-managed certificates. To recreate them, add the DNS records, then run `az staticwebapp hostname set -n wordle-gwc -g wordle-gwc --hostname app.wordle-gwc.com --validation-method cname-delegation` and `az containerapp hostname add` followed by `az containerapp hostname bind --validation-method CNAME` for `api.wordle-gwc.com`. Certificate issuance can take up to 20 minutes.
 
 ## Deploy the frontend
 
@@ -39,6 +51,7 @@ For a first deployment, create a Container App using the **Consumption** workloa
 - For the public GHCR image, select **Docker Hub or other registries** and **Public**. If Azure presents separate registry and image fields, use `ghcr.io` and `sam-d-beamer/wordle-gwc-api:<version>`. If it presents one field, enter the full image reference including `ghcr.io`.
 - Enable external HTTP ingress on target port `8000` and keep **Insecure connections** off so the public endpoint uses HTTPS. Use `/health` for HTTP health probes. [Container Apps ingress settings](https://learn.microsoft.com/en-us/azure/container-apps/ingress-how-to)
 - In the container's **Environment variables**, set `WORDLE_GWC_DB_SERVER` to `wordle-gwc.database.windows.net`. Save the container settings and create the revision. Confirm the revision is running and serving traffic. [Container App environment variables](https://learn.microsoft.com/en-us/azure/container-apps/environment-variables#add-environment-variables-on-existing-container-apps)
+- For Google sign-in, also set `APP_ORIGIN=https://app.wordle-gwc.com`, `API_ORIGIN=https://api.wordle-gwc.com`, and `GOOGLE_CLIENT_ID`. Store the Google client secret as a Container App secret named `google-client-secret` and expose it as the `GOOGLE_CLIENT_SECRET` environment variable by secret reference. The Google OAuth client needs `https://api.wordle-gwc.com/auth/google/callback` as an authorized redirect URI.
 
 ## Set up Azure SQL access
 
@@ -56,7 +69,14 @@ The legacy `world-gwc.database.windows.net` server also has a database named `wo
    WITH OBJECT_ID = '<container-app-principal-id>';
    ```
 
-The deployed API uses managed identity and needs no SQL password. The current `/ready` endpoint runs `SELECT 1`, so the app needs permission to connect. Grant table permissions as the API starts using those tables. Apply [schema migrations](../README.md#apply-the-schema-to-azure-sql) separately.
+The deployed API uses managed identity and needs no SQL password. The `/ready` endpoint runs `SELECT 1`, so the app needs permission to connect. Sign-in reads and writes the account tables, so also grant the app user table access in Query Editor:
+
+```sql
+ALTER ROLE db_datareader ADD MEMBER [wordle-gwc-api];
+ALTER ROLE db_datawriter ADD MEMBER [wordle-gwc-api];
+```
+
+Grant narrower permissions as the schema grows. Apply [schema migrations](../README.md#apply-the-schema-to-azure-sql) separately.
 
 ## Verify and troubleshoot
 

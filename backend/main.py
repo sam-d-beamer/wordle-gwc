@@ -1,12 +1,27 @@
 import logging
+import os
 
 import mssql_python
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 
+from auth import auth_router, profile_router
 from database import DatabaseConfigurationError, get_connection
 
 app = FastAPI(title="Wordle Golf API")
 logger = logging.getLogger(__name__)
+
+# The browser calls this API directly from the frontend origin and sends the session cookie.
+if app_origin := os.getenv("APP_ORIGIN", "").strip().rstrip("/"):
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[app_origin],
+        allow_credentials=True,
+        allow_methods=["GET", "POST"],
+    )
+
+app.include_router(auth_router)
+app.include_router(profile_router)
 
 
 @app.get("/health")

@@ -22,9 +22,22 @@ Practice validates guesses against the five-letter entries from [ENABLE1](https:
 
 ## Profile and sign-in
 
-Set `VITE_API_BASE_URL` at build time when a compatible FastAPI backend is available. For local development, set it in `frontend/.env.local` and restart Vite. It can be an HTTPS API origin or the path to a same-origin proxy such as `/api`. The frontend uses `GET /auth/me`, `GET /auth/google/login`, `GET /profile`, and `POST /auth/logout` relative to that base. The API owns the Google callback and the session cookie. A separate API origin needs credentialed CORS for the frontend origin. Keep Google secrets on the API server.
+Set `VITE_API_BASE_URL` at build time when a compatible FastAPI backend is available. For local development, set it in `frontend/.env.local` (for example `VITE_API_BASE_URL=http://localhost:8000`) and restart Vite. It can be an HTTPS API origin or the path to a same-origin proxy such as `/api`. The frontend uses `GET /auth/me`, `GET /auth/google/login`, `GET /profile`, and `POST /auth/logout` relative to that base. The API owns the Google callback and the session cookie. A separate API origin needs credentialed CORS for the frontend origin. Keep Google secrets on the API server.
 
 With this variable unset, Profile explains that sign-in is unavailable and Practice remains open to guests.
+
+### Run Google sign-in locally
+
+Create a Google OAuth **Web application** client with `http://localhost:8000/auth/google/callback` as an authorized redirect URI. Set these in the untracked root `.env` (see `.env.example`):
+
+```text
+GOOGLE_CLIENT_ID=<client id>
+GOOGLE_CLIENT_SECRET=<client secret>
+APP_ORIGIN=http://localhost:5173
+API_ORIGIN=http://localhost:8000
+```
+
+Start the database, apply the migration, and run FastAPI as described below, then run Vite with `VITE_API_BASE_URL=http://localhost:8000`. Sign-in requests only the `openid` and `profile` scopes and stores no email address. The API sets an `HttpOnly` session cookie and keeps only a SHA-256 hash of the session token in SQL. Sessions last 30 days, and Sign out deletes the session. `APP_ORIGIN` is the only origin allowed by CORS and the only origin that can sign a player out.
 
 ## Run SQL Server locally
 

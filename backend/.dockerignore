@@ -3,4 +3,5 @@
 !pyproject.toml
 !uv.lock
 !main.py
+!auth.py
 !database.py
