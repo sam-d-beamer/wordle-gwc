@@ -1,6 +1,6 @@
 [project]
 name = "wordle-gwc-api"
-version = "0.1.0"
+version = "0.1.1"
 description = "FastAPI backend for Wordle Golf World Championship"
 requires-python = ">=3.13"
 dependencies = [

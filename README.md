@@ -57,12 +57,12 @@ FastAPI reads the local SQL password and optional port from the same root `.env`
 From the repository root, run:
 
 ```powershell
-docker build --platform linux/amd64 -t wordle-gwc-api:0.1.0 ./backend
+docker build --platform linux/amd64 -t wordle-gwc-api:0.1.1 ./backend
 ```
 
 The container listens on port 8000. In Azure Container Apps, set `WORDLE_GWC_DB_SERVER=wordle-gwc.database.windows.net` and enable a system-assigned managed identity. Grant that identity database access and configure the SQL network path before calling `/ready`. Use `/health` for platform health probes so they can check FastAPI without waking Azure SQL.
 
-Pushing a tag like `api-v0.1.0` runs the image publishing workflow. GitHub Actions builds the tagged commit, checks `/health`, and publishes the corresponding version to `ghcr.io/sam-d-beamer/wordle-gwc-api`.
+Pushing a tag like `api-v0.1.1` runs the image publishing workflow. GitHub Actions builds the tagged commit, checks `/health`, and publishes the corresponding version to `ghcr.io/sam-d-beamer/wordle-gwc-api`.
 
 ## Apply the schema to Azure SQL
 

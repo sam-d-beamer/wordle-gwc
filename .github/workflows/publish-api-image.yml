@@ -30,7 +30,10 @@ jobs:
         run: |
           container=$(docker run --rm --detach --publish 127.0.0.1:18080:8000 "$IMAGE")
           trap 'docker stop "$container" >/dev/null' EXIT
-          curl --fail --silent --show-error --retry 5 --retry-connrefused --retry-delay 1 http://127.0.0.1:18080/health
+          if ! curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 1 --max-time 3 http://127.0.0.1:18080/health; then
+            docker logs "$container"
+            exit 1
+          fi
 
       - name: Push the image to GitHub Container Registry
         env:
