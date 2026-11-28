@@ -30,6 +30,8 @@ def database_available():
             cursor.fetchone()
             cursor.execute("SELECT COUNT(*) FROM dbo.leagues")
             cursor.fetchone()
+            cursor.execute("SELECT COUNT(*) FROM dbo.league_holes")
+            cursor.fetchone()
         return True
     except (DatabaseConfigurationError, mssql_python.Error):
         return False
@@ -54,20 +56,19 @@ class AccountTestCase(unittest.TestCase):
 
     def delete_test_players(self):
         with get_connection() as connection, connection.cursor() as cursor:
+            player_ids = []
             for subject in self.subjects:
                 cursor.execute(
-                    """
-                    SELECT i.player_id FROM dbo.player_identities AS i
-                    WHERE i.provider = 'google' AND i.provider_user_id = ?
-                    """,
+                    "SELECT player_id FROM dbo.player_identities WHERE provider = 'google' AND provider_user_id = ?",
                     (subject,),
                 )
                 row = cursor.fetchone()
-                if row is None:
-                    continue
-                player_id = str(row[0])
-                # Leagues and memberships reference players without cascading, so remove them first.
+                if row is not None:
+                    player_ids.append(str(row[0]))
+            # Leagues (and their holes, entries and decisions) go first: they reference players without cascading.
+            for player_id in player_ids:
                 cursor.execute("DELETE FROM dbo.leagues WHERE created_by = ?", (player_id,))
+            for player_id in player_ids:
                 cursor.execute("DELETE FROM dbo.league_members WHERE player_id = ?", (player_id,))
                 cursor.execute("DELETE FROM dbo.players WHERE id = ?", (player_id,))
 

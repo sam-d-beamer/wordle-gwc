@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { accountRequest, googleLoginUrl } from './account.js'
 import { DEFAULT_TIMEZONE, errorMessage, formatJoinCode, isJoinCode, normalizeJoinCode, timezoneOptions } from './leagues.js'
+import LeagueHoles from './LeagueHoles.jsx'
 
 const jsonHeaders = { 'Content-Type': 'application/json' }
 const zones = timezoneOptions()
@@ -17,7 +18,7 @@ function useLeagueApi(expireSession) {
   }, [expireSession])
 }
 
-function LeagueDetail({ id, onBack, onLeft, api }) {
+function LeagueDetail({ id, onBack, onLeft, api, userId }) {
   const [league, setLeague] = useState(null)
   const [status, setStatus] = useState('loading')
   const [message, setMessage] = useState('')
@@ -95,7 +96,8 @@ function LeagueDetail({ id, onBack, onLeft, api }) {
               </li>
             ))}
           </ol>
-          <p className="league-note">Holes, scoring and standings arrive in the next update. Everyone who has joined will be in.</p>
+          <p className="league-note">Holes, scoring and standings are below. Speedle and MFC aren’t scored until your league decides how they are won.</p>
+          <LeagueHoles leagueId={league.id} isOwner={league.role === 'owner'} api={api} userId={userId} />
           {league.role !== 'owner' && (
             <button className="sign-out-button" type="button" onClick={leave} disabled={busy}>Leave league</button>
           )}
@@ -209,6 +211,7 @@ export default function Leagues({ account }) {
         key={selected}
         id={selected}
         api={api}
+        userId={userId}
         onBack={() => { setSelected(null); setMessage('') }}
         onLeft={() => { setSelected(null); setAttempt((n) => n + 1) }}
       />

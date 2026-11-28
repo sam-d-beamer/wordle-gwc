@@ -46,6 +46,25 @@ Signed-in players can open **Play → Leagues** to create a league, join one wit
 
 Holes, competition scoring and standings come next and will build on the pure rules in `league_scoring.py`.
 
+## League competition
+
+Inside a league the owner opens holes one at a time. Every member plays the same word, and the server picks it, hides it until the hole closes, validates each guess, and scores it (a retried guess is rejected, and concurrent guesses are serialised). A hole follows Ruleset 1's three-hole phases: hole 1 of a phase uses a **common starting word** chosen by that phase's selector (rotating through members in join order), and everyone's first guess must be that word; **last word first** isn't enforced because the league hasn't defined it; and **pick your own** needs nothing. A hole closes when every member has finished, or the owner closes it, in which case anyone unfinished scores +3.
+
+When a hole closes, the lowest number of guesses wins the Skins outright and the jackpot resets. If nobody solves it, the Skins jackpot carries to the next hole. If players finish level on guesses the rules can't say who wins (speed isn't defined), so the hole shows **needs a decision** and the owner picks one of the tied players or calls a tie. Each decision is saved in `league_hole_adjudications` and standings recalculate from the saved results, so later jackpots follow. Standings add Golf and Skins only. Speedle and MFC appear as **Pending** until the league decides how they are won, HMO isn't scored, the ★ only marks the current lowest total, and everything is labelled **Provisional** until every hole is decided. Members can't leave while a hole is open because how absences work isn't decided.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /leagues/{id}/holes` | Hole list, the current hole and what the owner can open next |
+| `POST /leagues/{id}/holes` | Owner opens the next hole |
+| `GET /leagues/{id}/holes/{n}` | A hole, your guesses, and other players' progress (results show after it closes) |
+| `POST /leagues/{id}/holes/{n}/common-word` | The selector sets the common starting word |
+| `POST /leagues/{id}/holes/{n}/guesses` | Submit `{"word", "guess_number"}` |
+| `POST /leagues/{id}/holes/{n}/close` | Owner closes the hole |
+| `POST /leagues/{id}/holes/{n}/adjudicate` | Owner decides a level hole |
+| `GET /leagues/{id}/standings` | Hole-by-hole breakdown and totals |
+
+Rounds closing after Hole 18, series wins, and leaderboards across rounds are still to come.
+
 ## League scoring rules
 
 [backend/league_scoring.py](backend/league_scoring.py) implements the defined parts of [RULESET_1](rulesets/RULESET_1.md) as pure, tested functions: golf points, phases and starting-word rules, selector rotation, Skins jackpots, Speedle, MFC and HMO eligibility, HMO letter classification, round closing, series wins, and league-local play dates. It has no database or HTTP code. Rules the league hasn't decided, such as how Skins winners are chosen or who wins a tied round, are not guessed: they appear as `PENDING` outcomes or as provisional standings.
@@ -121,4 +140,4 @@ FROM dbo.schema_migrations
 ORDER BY version;
 ```
 
-`001_player_accounts` creates players, provider identities, sessions, and pending OAuth login requests. `002_saved_holes` creates `games` and `game_guesses` for saved solo holes; a filtered unique index allows each player one unfinished hole, and check constraints keep points consistent with the result. `003_leagues` creates `leagues` and `league_members`, with a unique join code per league and a filtered unique index that allows exactly one owner per league. Dates are stored in UTC. Session, state, and browser-token hashes use the 32 raw bytes of SHA-256.
+`001_player_accounts` creates players, provider identities, sessions, and pending OAuth login requests. `002_saved_holes` creates `games` and `game_guesses` for saved solo holes; a filtered unique index allows each player one unfinished hole, and check constraints keep points consistent with the result. `003_leagues` creates `leagues` and `league_members`, with a unique join code per league and a filtered unique index that allows exactly one owner per league. `004_league_holes` creates `league_holes`, `league_hole_entries`, `league_hole_guesses` and `league_hole_adjudications`; a filtered unique index allows one open hole per league, and check constraints keep results and Skins outcomes consistent. Dates are stored in UTC. Session, state, and browser-token hashes use the 32 raw bytes of SHA-256.
