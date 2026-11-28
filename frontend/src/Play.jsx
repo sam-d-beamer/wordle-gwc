@@ -157,7 +157,7 @@ export default function Play({ account }) {
       <section className="profile-card" aria-label="Sign in required">
         <h2>Sign in to save your holes</h2>
         {account.sessionExpired && <p role="status">Your session expired. Sign in again to keep playing.</p>}
-        <p>Saved holes are scored by the server and appear on your Profile. You can still <a href="#practice">play Practice as a guest</a>.</p>
+        <p>Saved holes are scored by the server and appear on your Profile. You can still <a href="#play/practice">play Practice as a guest</a>.</p>
         {account.googleEnabled ? (
           <a className="account-button" href={googleLoginUrl}>Continue with Google</a>
         ) : (
@@ -210,7 +210,7 @@ export default function Play({ account }) {
 
   return (
     <main className="practice play">
-      <h1 tabIndex={-1}>Play</h1>
+      <h1 className="sr-only" tabIndex={-1}>Solo</h1>
       {body}
     </main>
   )

@@ -4,29 +4,49 @@ import Home from './Home.jsx'
 import Play from './Play.jsx'
 import Practice from './Practice.jsx'
 import Profile from './Profile.jsx'
+import {
+  PLAY_MODES,
+  parseRoute,
+  readNavCollapsed,
+  readRememberedMode,
+  rememberMode,
+  rememberNavCollapsed,
+} from './routes.js'
 import './App.css'
 
 const pages = [
   { id: 'home', label: 'Home' },
-  { id: 'practice', label: 'Practice' },
   { id: 'play', label: 'Play' },
-  { id: 'leagues', label: 'Leagues', description: 'League play is coming soon.' },
   { id: 'profile', label: 'Profile' },
-  { id: 'leaderboards', label: 'Leaderboards', description: 'League standings will appear here when league play launches.' },
+  { id: 'leaderboards', label: 'Leaderboards' },
 ]
 
-function getCurrentPage() {
-  const id = window.location.hash.slice(1)
-  return pages.find((page) => page.id === id) ?? pages[0]
+const pendingScreens = {
+  leagues: { label: 'Leagues', description: 'League play is coming soon.' },
+  leaderboards: { label: 'Leaderboards', description: 'League standings will appear here when league play launches.' },
+}
+
+// Keeps the URL in step with the route and remembers the last Play mode.
+function applyRoute(route) {
+  if (route.page !== 'play') return
+  rememberMode(route.mode)
+  const hash = `#${route.canonicalHash}`
+  if (window.location.hash !== hash) window.history.replaceState(window.history.state, '', hash)
+}
+
+function readRoute() {
+  return parseRoute(window.location.hash, readRememberedMode())
 }
 
 export default function App() {
   const [loginFailed] = useState(() => new URLSearchParams(window.location.search).get('auth_error') === 'google')
-  const [page, setPage] = useState(() => loginFailed ? pages.find(({ id }) => id === 'profile') : getCurrentPage())
+  const [route, setRoute] = useState(() => (loginFailed ? parseRoute('#profile') : readRoute()))
+  const [collapsed, setCollapsed] = useState(readNavCollapsed)
   const account = useAccount()
-  const previousPage = useRef(page)
   const screens = useRef(null)
-  const practicing = page.id === 'practice'
+  const practicing = route.page === 'play' && route.mode === 'practice'
+  const routeKey = `${route.page}/${route.mode ?? ''}`
+  const previousRouteKey = useRef(routeKey)
 
   useEffect(() => {
     if (loginFailed) {
@@ -35,9 +55,12 @@ export default function App() {
       url.hash = 'profile'
       window.history.replaceState(window.history.state, '', url)
     }
+    applyRoute(readRoute())
 
     function handleHashChange() {
-      setPage(getCurrentPage())
+      const next = readRoute()
+      applyRoute(next)
+      setRoute(next)
     }
 
     window.addEventListener('hashchange', handleHashChange)
@@ -45,47 +68,78 @@ export default function App() {
   }, [loginFailed])
 
   useEffect(() => {
-    if (previousPage.current === page) return
-    previousPage.current = page
-    const heading = page.id === 'practice' ? '.practice h1' : ':scope > main h1'
-    screens.current.querySelector(heading)?.focus()
-  }, [page])
+    if (previousRouteKey.current === routeKey) return
+    previousRouteKey.current = routeKey
+    screens.current.querySelector('.practice-screen:not([hidden]) h1, :scope > main h1')?.focus()
+  }, [routeKey])
+
+  function toggleNavigation() {
+    setCollapsed((current) => {
+      rememberNavCollapsed(!current)
+      return !current
+    })
+  }
+
+  const playMode = PLAY_MODES.find(({ id }) => id === route.mode)
+  const pending = route.page === 'play' ? pendingScreens[route.mode] : pendingScreens[route.page]
+  const where = route.page === 'play'
+    ? `Play · ${playMode.label}`
+    : pages.find(({ id }) => id === route.page).label
 
   return (
     <>
       <header className="site-header">
-        <nav className="site-nav" aria-label="Main navigation">
-          {pages.map(({ id, label }) => (
-            <a key={id} href={`#${id}`} aria-current={page.id === id ? 'page' : undefined}>
-              {label}
-            </a>
-          ))}
-          {account.status !== 'loading' && (
-            <div className="account-nav">
-              {account.user ? (
-                <button type="button" className="account-action" onClick={account.signOut} disabled={account.signingOut}>
-                  {account.signingOut ? 'Signing out…' : 'Sign out'}
-                </button>
-              ) : (
+        <div className="site-header-body" id="site-header-body" hidden={collapsed}>
+          <nav className="site-nav" aria-label="Main navigation">
+            {pages.map(({ id, label }) => (
+              <a key={id} href={`#${id}`} aria-current={route.page === id ? 'page' : undefined}>
+                {label}
+              </a>
+            ))}
+            {account.status !== 'loading' && !account.user && (
+              <div className="account-nav">
                 <a className="account-action" href={account.googleEnabled ? googleLoginUrl : '#profile'}>Sign in</a>
-              )}
-            </div>
+              </div>
+            )}
+          </nav>
+          {route.page === 'play' && (
+            <nav className="mode-switch" aria-label="Play modes">
+              {PLAY_MODES.map(({ id, label }) => (
+                <a key={id} href={`#play/${id}`} aria-current={route.mode === id ? 'page' : undefined}>
+                  {label}
+                </a>
+              ))}
+            </nav>
           )}
-        </nav>
+        </div>
+        <button
+          type="button"
+          className="nav-toggle"
+          aria-expanded={!collapsed}
+          aria-controls="site-header-body"
+          onClick={toggleNavigation}
+        >
+          {collapsed && <span className="nav-toggle-label">{where}</span>}
+          <svg className="nav-toggle-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+            <path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <span className="sr-only">{collapsed ? 'Show navigation' : 'Hide navigation'}</span>
+        </button>
       </header>
-      {account.signOutError && <p className="account-error" role="alert">{account.signOutError}</p>}
 
       <div ref={screens}>
-        <div hidden={!practicing}>
+        <div className="practice-screen" hidden={!practicing}>
           <Practice active={practicing} />
         </div>
-        {page.id === 'home' && <Home />}
-        {page.id === 'play' && <Play key={account.user?.id ?? 'guest'} account={account} />}
-        {page.id === 'profile' && <Profile account={account} loginFailed={loginFailed} />}
-        {page.description && (
+        {route.page === 'home' && <Home />}
+        {route.page === 'play' && route.mode === 'solo' && (
+          <Play key={account.user?.id ?? 'guest'} account={account} />
+        )}
+        {route.page === 'profile' && <Profile account={account} loginFailed={loginFailed} />}
+        {pending && (
           <main className="pending-page">
-            <h1 tabIndex={-1}>{page.label}</h1>
-            <p>{page.description}</p>
+            <h1 tabIndex={-1}>{pending.label}</h1>
+            <p>{pending.description}</p>
           </main>
         )}
       </div>
