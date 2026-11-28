@@ -1,25 +1,68 @@
+.practice {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 20px 12px;
+}
 
+.practice h1 {
+  margin: 0;
+  max-width: 22ch;
+  font-size: clamp(1.35rem, 5vw, 2rem);
+  line-height: 1.1;
+  text-align: center;
+}
+
+.game-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  box-sizing: border-box;
+  width: min(100%, 300px);
+  padding: 8px 12px;
+  background: #e3ede5;
+  border-radius: 6px;
+  font-size: 0.875rem;
+}
+
+.game-header p {
+  margin: 0;
+}
+
+.game-header strong {
+  margin-left: 4px;
+}
 
 .game-board {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  grid-template-rows: repeat(6, 1fr);
-  gap: 8px;
-  width: 100%;
-  max-width: 350px;
-  margin-inline: auto;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  width: min(100%, 300px);
 }
 
-.game-board > div {
-  border: 1px solid rgb(206, 202, 202);
+.tile {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
   aspect-ratio: 1;
+  border: 2px solid #a8b8af;
+  border-radius: 4px;
+  background: #fff;
+  font-size: clamp(1.25rem, 6vw, 1.8rem);
+  font-weight: 750;
+  text-transform: uppercase;
+}
+
+.game-status {
+  min-height: 1.5em;
+  text-align: center;
 }
 
 .keyboard {
-  width: 100%;
-  margin-top: 16px;
   display: grid;
-  gap: 8px;
+  gap: 6px;
+  width: min(100%, 420px);
 }
 
 .keyboard-row {
@@ -28,14 +71,80 @@
   gap: 4px;
 }
 
+.key,
+.next-hole {
+  border: 1px solid transparent;
+  border-radius: 5px;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .key {
   flex: 1;
   min-width: 0;
-  max-width: 30px;
-  min-height: 30px;
+  max-width: 38px;
+  min-height: 44px;
+  padding: 0;
+  background: #dfe8e1;
+  font-size: 0.875rem;
 }
 
 .key-wide {
-  flex: 1.5;
-  max-width: 66px;
+  flex: 1.65;
+  max-width: 68px;
+  font-size: 0.75rem;
+}
+
+.key:disabled {
+  cursor: default;
+}
+
+[data-feedback='correct'] {
+  border-color: #236344;
+  background: #236344;
+  color: #fff;
+}
+
+[data-feedback='present'] {
+  border-color: #8c6923;
+  border-style: dashed;
+  background: #f4d178;
+  color: #2b220f;
+}
+
+[data-feedback='absent'] {
+  border-color: #505c58;
+  background: #505c58;
+  color: #fff;
+}
+
+.next-hole {
+  min-height: 44px;
+  padding-inline: 16px;
+  background: #234a35;
+  color: #fff;
+}
+
+.key:focus-visible,
+.next-hole:focus-visible {
+  outline: 2px solid #174632;
+  outline-offset: 2px;
+}
+
+.practice-hint {
+  margin: 0;
+  color: #44564b;
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
