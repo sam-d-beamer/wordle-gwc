@@ -63,7 +63,9 @@ uv run --locked uvicorn main:app --reload
 
 FastAPI reads the local SQL password and optional port from the same root `.env` as Docker Compose. Open `http://localhost:8000/docs` to try the endpoints. If port 8000 is busy, add `--port 8001` to the Uvicorn command and use port 8001 in the browser.
 
-`GET /health` checks that the API is running. `GET /ready` runs a SQL query and returns HTTP 503 if the database is unavailable. Run `uv run --locked python -m unittest discover -s tests -v` from `backend` to run the API tests.
+`GET /health` checks that the API is running. `GET /ready` runs a SQL query and returns HTTP 503 if the database is unavailable. Run `uv run --locked python -m unittest discover -s tests -v` from `backend` to run the API tests. The account tests use the local SQL Server and skip themselves when it isn't reachable. The `Backend tests` workflow runs them on every pull request against a disposable SQL Server container.
+
+`uv run --locked python migrate.py` applies every file in `database/migrations` in order and is safe to repeat. Add `--create-database` to create `wordle-gwc` first on a fresh local server.
 
 ## Build the FastAPI container
 

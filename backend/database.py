@@ -14,12 +14,12 @@ class DatabaseConfigurationError(RuntimeError):
     """The local SQL Server connection settings are missing or invalid."""
 
 
-def get_connection():
+def get_connection(database="wordle-gwc"):
     server = os.getenv("WORDLE_GWC_DB_SERVER")
     if server:
         return mssql_python.connect(
             server=server,
-            database="wordle-gwc",
+            database=database,
             authentication="ActiveDirectoryMSI",
             encrypt="yes",
             trust_server_certificate="no",
@@ -41,7 +41,7 @@ def get_connection():
     # This connection always uses the local Docker SQL Server's self-signed certificate.
     return mssql_python.connect(
         server=f"127.0.0.1,{port}",
-        database="wordle-gwc",
+        database=database,
         uid="sa",
         pwd=password,
         encrypt="yes",

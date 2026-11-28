@@ -1,0 +1,57 @@
+name: Backend tests
+
+on:
+  push:
+    branches: [main]
+    paths: ['backend/**', 'database/**', '.github/workflows/backend-tests.yml']
+  pull_request:
+    branches: [main]
+    paths: ['backend/**', 'database/**', '.github/workflows/backend-tests.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wordle-gwc-backend-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Test FastAPI against SQL Server
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Throwaway password for the disposable CI database container.
+      WORDLE_GWC_DB_PASSWORD: Ci-only-Passw0rd!
+    services:
+      sql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: 'Y'
+          MSSQL_PID: Developer
+          MSSQL_SA_PASSWORD: Ci-only-Passw0rd!
+        ports:
+          - 1433:1433
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Install uv and dependencies
+        working-directory: backend
+        run: |
+          python -m pip install uv==0.12.5
+          uv sync --locked
+
+      - name: Create the database and apply migrations
+        working-directory: backend
+        run: uv run --locked python migrate.py --create-database
+
+      - name: Run API tests
+        working-directory: backend
+        run: uv run --locked python -m unittest discover -s tests -v

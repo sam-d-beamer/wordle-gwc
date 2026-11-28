@@ -55,8 +55,12 @@ services:
       SQLCMDPASSWORD: ${WORDLE_GWC_DB_PASSWORD:?Set WORDLE_GWC_DB_PASSWORD in .env}
     volumes:
       - ./database/migrations:/migrations:ro
-    entrypoint: ["/opt/mssql-tools18/bin/sqlcmd"]
-    command: [-S, db, -U, sa, -C, -b, -d, wordle-gwc, -i, /migrations/001_player_accounts.sql]
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - >-
+        for file in /migrations/*.sql; do
+        /opt/mssql-tools18/bin/sqlcmd -S db -U sa -C -b -d wordle-gwc -i "$$file" || exit 1;
+        done
 
 volumes:
   sql-data:
