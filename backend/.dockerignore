@@ -6,6 +6,7 @@
 !auth.py
 !database.py
 !games.py
+!leagues.py
 !player_profile.py
 !wordle.py
 !data/

@@ -28,6 +28,8 @@ def database_available():
             cursor.fetchone()
             cursor.execute("SELECT COUNT(*) FROM dbo.games")
             cursor.fetchone()
+            cursor.execute("SELECT COUNT(*) FROM dbo.leagues")
+            cursor.fetchone()
         return True
     except (DatabaseConfigurationError, mssql_python.Error):
         return False
@@ -55,12 +57,19 @@ class AccountTestCase(unittest.TestCase):
             for subject in self.subjects:
                 cursor.execute(
                     """
-                    DELETE p FROM dbo.players AS p
-                    JOIN dbo.player_identities AS i ON i.player_id = p.id
+                    SELECT i.player_id FROM dbo.player_identities AS i
                     WHERE i.provider = 'google' AND i.provider_user_id = ?
                     """,
                     (subject,),
                 )
+                row = cursor.fetchone()
+                if row is None:
+                    continue
+                player_id = str(row[0])
+                # Leagues and memberships reference players without cascading, so remove them first.
+                cursor.execute("DELETE FROM dbo.leagues WHERE created_by = ?", (player_id,))
+                cursor.execute("DELETE FROM dbo.league_members WHERE player_id = ?", (player_id,))
+                cursor.execute("DELETE FROM dbo.players WHERE id = ?", (player_id,))
 
     def new_subject(self):
         subject = f"test-{uuid4()}"

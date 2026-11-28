@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { googleLoginUrl, useAccount } from './account.js'
 import Home from './Home.jsx'
+import Leagues from './Leagues.jsx'
 import Play from './Play.jsx'
 import Practice from './Practice.jsx'
 import Profile from './Profile.jsx'
@@ -22,7 +23,6 @@ const pages = [
 ]
 
 const pendingScreens = {
-  leagues: { label: 'Leagues', description: 'League play is coming soon.' },
   leaderboards: { label: 'Leaderboards', description: 'League standings will appear here when league play launches.' },
 }
 
@@ -81,7 +81,7 @@ export default function App() {
   }
 
   const playMode = PLAY_MODES.find(({ id }) => id === route.mode)
-  const pending = route.page === 'play' ? pendingScreens[route.mode] : pendingScreens[route.page]
+  const pending = route.page === 'leaderboards' ? pendingScreens.leaderboards : null
   const where = route.page === 'play'
     ? `Play · ${playMode.label}`
     : pages.find(({ id }) => id === route.page).label
@@ -134,6 +134,9 @@ export default function App() {
         {route.page === 'home' && <Home />}
         {route.page === 'play' && route.mode === 'solo' && (
           <Play key={account.user?.id ?? 'guest'} account={account} />
+        )}
+        {route.page === 'play' && route.mode === 'leagues' && (
+          <Leagues key={account.user?.id ?? 'guest'} account={account} />
         )}
         {route.page === 'profile' && <Profile account={account} loginFailed={loginFailed} />}
         {pending && (
