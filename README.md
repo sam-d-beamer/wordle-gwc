@@ -19,3 +19,20 @@ npm run dev
 Open the local URL printed by Vite. Run `npm test` for the Practice rules tests and `npm run build` to produce the static site in `frontend/dist`.
 
 Practice validates guesses against the five-letter entries from [ENABLE1](https://github.com/dolph/dictionary/blob/233d25a56b9ac8bef906916ccf091a976995cce0/enable1.txt), the public-domain word list compiled by M. Leo Cooper and Alan Beale. The Practice answers come from a small curated pool.
+
+## Profile and sign-in
+
+Set `VITE_API_BASE_URL` at build time when a compatible FastAPI backend is available. For local development, set it in `frontend/.env.local` and restart Vite. It can be an HTTPS API origin or the path to a same-origin proxy such as `/api`. The frontend uses `GET /auth/me`, `GET /auth/google/login`, `GET /profile`, and `POST /auth/logout` relative to that base. The API owns the Google callback and the session cookie. A separate API origin needs credentialed CORS for the frontend origin. Keep Google secrets on the API server.
+
+With this variable unset, Profile explains that sign-in is unavailable and Practice remains open to guests.
+
+## Run SQL Server locally
+
+Start Docker Desktop in Linux-container mode. On first setup, copy `.env.example` to an untracked root `.env` and set `WORDLE_GWC_DB_PASSWORD` to a strong local SQL Server password. From the repository root, run:
+
+```powershell
+docker compose up -d --wait db
+docker compose run --rm db-init
+```
+
+Connect to `127.0.0.1,1433` with database `wordle-gwc` and user `sa` for local setup. Use the password from `.env`. Set `WORDLE_GWC_DB_PORT` if you need a different host port. The named volume keeps the database when the container is recreated. Run `docker compose stop db` to stop it.
