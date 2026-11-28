@@ -1,0 +1,14 @@
+[project]
+name = "wordle-gwc-api"
+version = "0.1.0"
+description = "FastAPI backend for Wordle Golf World Championship"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi",
+    "mssql-python>=1.17",
+    "python-dotenv",
+    "uvicorn",
+]
+
+[dependency-groups]
+dev = ["httpx2"]

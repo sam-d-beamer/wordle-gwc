@@ -1,0 +1,50 @@
+import os
+from pathlib import Path
+
+import mssql_python
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+
+# Use short-lived connections so future Azure SQL deployments can auto-pause.
+mssql_python.pooling(enabled=False)
+
+
+class DatabaseConfigurationError(RuntimeError):
+    """The local SQL Server connection settings are missing or invalid."""
+
+
+def get_connection():
+    server = os.getenv("WORDLE_GWC_DB_SERVER")
+    if server:
+        return mssql_python.connect(
+            server=server,
+            database="wordle-gwc",
+            authentication="ActiveDirectoryMSI",
+            encrypt="yes",
+            trust_server_certificate="no",
+            timeout=60,
+        )
+
+    password = os.getenv("WORDLE_GWC_DB_PASSWORD")
+    if not password:
+        raise DatabaseConfigurationError("Set WORDLE_GWC_DB_PASSWORD for the local database.")
+
+    try:
+        port = int(os.getenv("WORDLE_GWC_DB_PORT") or "1433")
+    except ValueError:
+        raise DatabaseConfigurationError("WORDLE_GWC_DB_PORT must be a number.") from None
+
+    if not 1 <= port <= 65535:
+        raise DatabaseConfigurationError("WORDLE_GWC_DB_PORT must be between 1 and 65535.")
+
+    # This connection always uses the local Docker SQL Server's self-signed certificate.
+    return mssql_python.connect(
+        server=f"127.0.0.1,{port}",
+        database="wordle-gwc",
+        uid="sa",
+        pwd=password,
+        encrypt="yes",
+        trust_server_certificate="yes",
+        timeout=5,
+    )
