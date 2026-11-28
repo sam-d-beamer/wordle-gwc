@@ -10,7 +10,7 @@ export default function Home() {
       <div className="home-intro">
         <h1 tabIndex={-1}>Wordle Golf <span>World Championship</span></h1>
         <p>Guess the five-letter word in six tries. Four guesses is par, and every guess under par takes a point off your score.</p>
-        <a className="practice-link" href="#practice">Play a practice hole</a>
+        <a className="practice-link" href="#play/practice">Play a practice hole</a>
       </div>
 
       <figure className="example-hole">

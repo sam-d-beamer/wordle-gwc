@@ -7,7 +7,7 @@ const shortDateFormat = new Intl.DateTimeFormat('en-AU', { dateStyle: 'medium', 
 
 function Results({ stats, holes }) {
   if (stats.holes_played === 0) {
-    return <p>No saved holes yet. <a href="#play">Play a hole</a> to start your scorecard.</p>
+    return <p>No saved holes yet. <a href="#play/solo">Play a hole</a> to start your scorecard.</p>
   }
 
   return (
@@ -107,7 +107,15 @@ export default function Profile({ account, loginFailed }) {
           </>
         )}
         {account.user && (
-          <PlayerDetails key={account.user.id} user={account.user} onSessionExpired={account.expireSession} />
+          <>
+            <PlayerDetails key={account.user.id} user={account.user} onSessionExpired={account.expireSession} />
+            <div className="profile-footer">
+              <button className="sign-out-button" type="button" onClick={account.signOut} disabled={account.signingOut}>
+                {account.signingOut ? 'Signing out…' : 'Sign out'}
+              </button>
+              {account.signOutError && <p role="alert">{account.signOutError}</p>}
+            </div>
+          </>
         )}
         {!account.user && (account.status === 'ready' || account.status === 'unconfigured') && (
           <>
@@ -118,7 +126,7 @@ export default function Profile({ account, loginFailed }) {
               <a className="account-button" href={googleLoginUrl}>Continue with Google</a>
             ) : (
               <>
-                <p>Google sign-in is currently unavailable. You can <a href="#practice">play Practice as a guest</a>.</p>
+                <p>Google sign-in is currently unavailable. You can <a href="#play/practice">play Practice as a guest</a>.</p>
                 <button className="account-button" type="button" disabled>Continue with Google</button>
               </>
             )}

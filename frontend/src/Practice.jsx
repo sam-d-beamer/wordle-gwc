@@ -38,7 +38,7 @@ export default function Practice({ active }) {
 
   return (
     <main className="practice">
-      <h1 tabIndex={-1}>Practice</h1>
+      <h1 className="sr-only" tabIndex={-1}>Practice</h1>
       <div className="game-header">
         <p>Guesses left <strong>{MAX_GUESSES - hole.guesses.length}/{MAX_GUESSES}</strong></p>
       </div>
