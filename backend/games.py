@@ -1,4 +1,5 @@
-"""Solo holes: the server holds the answer, validates every guess and scores the result."""
+"""Saved games. Solo holes are played on the server, which holds the answer, validates every guess and
+scores the result. Signed-in Practice is played in the browser and saved here once it finishes."""
 
 import logging
 from uuid import UUID
@@ -24,11 +25,19 @@ class GuessRequest(BaseModel):
     guess_number: int = Field(ge=1, le=MAX_GUESSES)
 
 
-def game_view(game, guesses):
+class PracticeResult(BaseModel):
+    # Made by the browser for each Practice hole, so a retried save is recognised instead of saved twice.
+    client_ref: UUID
+    answer: str = Field(min_length=1, max_length=32)
+    guesses: list[str] = Field(min_length=1, max_length=MAX_GUESSES)
+
+
+def game_view(game, guesses, mode="solo"):
     game_id, status, points, answer = game[0], game[1], game[3], game[4]
     finished = status != "in_progress"
     return {
         "id": str(game_id),
+        "mode": mode,
         "status": status,
         "max_guesses": MAX_GUESSES,
         "points": points,
@@ -40,10 +49,11 @@ def game_view(game, guesses):
 
 
 def load_game(cursor, game_id, player_id, *, lock=False):
-    # Scoping by player means another player's hole is indistinguishable from a missing one.
+    # Scoping by player means another player's hole is indistinguishable from a missing one. League games
+    # are only played through their league, and Practice games are never played on the server.
     hint = " WITH (UPDLOCK, ROWLOCK)" if lock else ""
     cursor.execute(
-        f"SELECT id, status, attempts, points, answer FROM dbo.games{hint} WHERE id = ? AND player_id = ?",
+        f"SELECT id, status, attempts, points, answer FROM dbo.games{hint} WHERE id = ? AND player_id = ? AND mode = 'solo'",
         (str(game_id), str(player_id)),
     )
     return cursor.fetchone()
@@ -56,7 +66,7 @@ def load_guesses(cursor, game_id):
 
 def find_in_progress(cursor, player_id):
     cursor.execute(
-        "SELECT id, status, attempts, points, answer FROM dbo.games WHERE player_id = ? AND status = 'in_progress'",
+        "SELECT id, status, attempts, points, answer FROM dbo.games WHERE player_id = ? AND mode = 'solo' AND status = 'in_progress'",
         (str(player_id),),
     )
     return cursor.fetchone()
@@ -91,11 +101,70 @@ def start_game(request: Request, response: Response):
                 )
                 answer = choose_answer(row[0] for row in cursor.fetchall())
                 cursor.execute(
-                    "INSERT INTO dbo.games (player_id, answer) OUTPUT inserted.id VALUES (?, ?)",
+                    "INSERT INTO dbo.games (player_id, answer, mode) OUTPUT inserted.id VALUES (?, ?, 'solo')",
                     (str(player_id), answer),
                 )
                 game = load_game(cursor, cursor.fetchone()[0], player_id)
             return {"game": game_view(game, load_guesses(cursor, game[0]))}
+    except (DatabaseConfigurationError, mssql_python.Error) as error:
+        raise database_unavailable(error) from None
+
+
+def practice_result(answer, guesses):
+    """Re-score a finished Practice hole. Returns (status, attempts, points, feedback) or raises 422."""
+    def invalid(detail):
+        return HTTPException(status_code=422, detail=detail, headers=NO_STORE)
+
+    if not is_valid_guess(answer):
+        raise invalid("That isn't a Practice answer.")
+    for index, word in enumerate(guesses, start=1):
+        if not is_valid_guess(word):
+            raise invalid("That word isn't in the word list.")
+        if word == answer and index != len(guesses):
+            raise invalid("A solved hole has no guesses after the answer.")
+    solved = guesses[-1] == answer
+    if not solved and len(guesses) != MAX_GUESSES:
+        raise invalid("Only finished Practice holes are saved.")
+    attempts = len(guesses)
+    return ("solved" if solved else "unsolved"), attempts, hole_points(solved, attempts), [score_guess(word, answer) for word in guesses]
+
+
+@games_router.post("/practice")
+def save_practice(result: PracticeResult, request: Request, response: Response):
+    """Practice is played in the browser so it never waits for the API. The server re-scores the guesses it
+    is sent, but the browser knew the answer, so Practice results stay separate from Solo and League."""
+    require_same_origin(request)
+    no_store(response)
+    answer = result.answer.strip().lower()
+    guesses = [word.strip().lower() for word in result.guesses]
+    status, attempts, points, feedback = practice_result(answer, guesses)
+    try:
+        with get_connection() as connection, connection.cursor() as cursor:
+            player_id = require_player(cursor, request)[0]
+            # Serialise saves for this player so a retry finds the first save; the unique index is the backstop.
+            cursor.execute("SELECT id FROM dbo.players WITH (UPDLOCK, ROWLOCK) WHERE id = ?", (str(player_id),))
+            cursor.execute(
+                "SELECT id, status, attempts, points, answer FROM dbo.games WHERE player_id = ? AND client_ref = ?",
+                (str(player_id), str(result.client_ref)),
+            )
+            game = cursor.fetchone()
+            if game is None:
+                cursor.execute(
+                    """
+                    INSERT INTO dbo.games (player_id, answer, mode, client_ref, status, attempts, points, completed_at)
+                    OUTPUT inserted.id, inserted.status, inserted.attempts, inserted.points, inserted.answer
+                    VALUES (?, ?, 'practice', ?, ?, ?, ?, SYSUTCDATETIME())
+                    """,
+                    (str(player_id), answer, str(result.client_ref), status, attempts, points),
+                )
+                game = cursor.fetchone()
+                for number, (word, letters) in enumerate(zip(guesses, feedback), start=1):
+                    cursor.execute(
+                        "INSERT INTO dbo.game_guesses (game_id, guess_number, word, feedback) VALUES (?, ?, ?, ?)",
+                        (str(game[0]), number, word, letters),
+                    )
+                response.status_code = 201
+            return {"game": game_view(game, load_guesses(cursor, game[0]), mode="practice")}
     except (DatabaseConfigurationError, mssql_python.Error) as error:
         raise database_unavailable(error) from None
 

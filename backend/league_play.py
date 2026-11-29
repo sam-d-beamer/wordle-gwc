@@ -1,4 +1,8 @@
-"""Competition inside a league: the owner opens a hole, everyone plays the same word, the server scores it."""
+"""Competition inside a league: the owner opens a hole, everyone plays the same word, the server scores it.
+
+Each player's play of a hole is an ordinary game in dbo.games (mode 'league') with its guesses in
+dbo.game_guesses. dbo.league_hole_entries links the hole and player to that game.
+"""
 
 import logging
 from datetime import datetime, timezone
@@ -80,39 +84,67 @@ def find_hole(cursor, league_id, number, *, lock=False):
 
 
 def load_entries(cursor, hole_id):
-    cursor.execute("SELECT player_id, status, attempts, points FROM dbo.league_hole_entries WHERE hole_id = ?", (str(hole_id),))
-    return {str(row[0]): {"status": row[1], "attempts": row[2], "points": row[3]} for row in cursor.fetchall()}
-
-
-def load_guesses(cursor, hole_id, player_id):
     cursor.execute(
-        "SELECT word, feedback FROM dbo.league_hole_guesses WHERE hole_id = ? AND player_id = ? ORDER BY guess_number",
-        (str(hole_id), str(player_id)),
+        """
+        SELECT e.player_id, g.status, g.attempts, g.points, g.id
+        FROM dbo.league_hole_entries AS e JOIN dbo.games AS g ON g.id = e.game_id
+        WHERE e.hole_id = ?
+        """,
+        (str(hole_id),),
     )
+    return {
+        str(row[0]): {"status": row[1], "attempts": row[2], "points": row[3], "game_id": str(row[4])}
+        for row in cursor.fetchall()
+    }
+
+
+def load_guesses(cursor, game_id):
+    cursor.execute("SELECT word, feedback FROM dbo.game_guesses WHERE game_id = ? ORDER BY guess_number", (str(game_id),))
     return [{"word": row[0], "feedback": [FEEDBACK_NAMES[letter] for letter in row[1]]} for row in cursor.fetchall()]
+
+
+def create_entry(cursor, hole_id, player_id, *, dnf=False):
+    """Start a player's league game for this hole (or record a did-not-finish one) and link it to the hole."""
+    status, points, completed = ("'dnf'", "3", "SYSUTCDATETIME()") if dnf else ("'in_progress'", "NULL", "NULL")
+    cursor.execute(
+        f"""
+        INSERT INTO dbo.games (player_id, answer, mode, status, points, completed_at)
+        OUTPUT inserted.id
+        SELECT ?, answer, 'league', {status}, {points}, {completed} FROM dbo.league_holes WHERE id = ?
+        """,
+        (str(player_id), str(hole_id)),
+    )
+    game_id = str(cursor.fetchone()[0])
+    cursor.execute(
+        "INSERT INTO dbo.league_hole_entries (hole_id, player_id, game_id) VALUES (?, ?, ?)",
+        (str(hole_id), str(player_id), game_id),
+    )
+    return game_id
 
 
 def finish_unfinished(cursor, hole_id):
     """Closing marks anyone still playing, or who never started, as did-not-finish (+3). The owner decides when."""
     cursor.execute(
         """
-        UPDATE dbo.league_hole_entries SET status = 'dnf', points = 3, completed_at = SYSUTCDATETIME()
-        WHERE hole_id = ? AND status = 'in_progress'
+        UPDATE g SET status = 'dnf', points = 3, completed_at = SYSUTCDATETIME()
+        FROM dbo.games AS g JOIN dbo.league_hole_entries AS e ON e.game_id = g.id
+        WHERE e.hole_id = ? AND g.status = 'in_progress'
         """,
         (str(hole_id),),
     )
     cursor.execute(
         """
-        INSERT INTO dbo.league_hole_entries (hole_id, player_id, status, attempts, points, completed_at)
-        SELECT ?, m.player_id, 'dnf', 0, 3, SYSUTCDATETIME()
+        SELECT m.player_id
         FROM dbo.league_holes AS h
         JOIN dbo.league_members AS m ON m.league_id = h.league_id
         WHERE h.id = ? AND NOT EXISTS (
             SELECT 1 FROM dbo.league_hole_entries AS e WHERE e.hole_id = h.id AND e.player_id = m.player_id
         )
         """,
-        (str(hole_id), str(hole_id)),
+        (str(hole_id),),
     )
+    for (player_id,) in cursor.fetchall():
+        create_entry(cursor, hole_id, player_id, dnf=True)
 
 
 def close_hole(cursor, hole_id):
@@ -187,7 +219,7 @@ def hole_view(cursor, row, league_id, player_id, members):
             "status": mine["status"] if mine else "not_started",
             "attempts": mine["attempts"] if mine else 0,
             "points": mine["points"] if mine else None,
-            "guesses": load_guesses(cursor, hole_id, player_id) if mine else [],
+            "guesses": load_guesses(cursor, mine["game_id"]) if mine else [],
         },
         "players": players,
         "outcome": None,
@@ -366,34 +398,30 @@ def submit_guess(league_id: UUID, number: int, body: GuessBody, request: Request
             if attempts == 0 and common_word is not None and word != common_word:
                 raise error(422, f"Your first guess must be {common_word.upper()} this hole.")
 
-            if entry is None:
-                cursor.execute(
-                    "INSERT INTO dbo.league_hole_entries (hole_id, player_id) VALUES (?, ?)", (str(hole_id), str(player_id))
-                )
+            game_id = entry["game_id"] if entry else create_entry(cursor, hole_id, player_id)
             attempts += 1
             solved = word == answer
             finished = solved or attempts == MAX_GUESSES
             cursor.execute(
-                "INSERT INTO dbo.league_hole_guesses (hole_id, player_id, guess_number, word, feedback) VALUES (?, ?, ?, ?, ?)",
-                (str(hole_id), str(player_id), attempts, word, score_guess(word, answer)),
+                "INSERT INTO dbo.game_guesses (game_id, guess_number, word, feedback) VALUES (?, ?, ?, ?)",
+                (game_id, attempts, word, score_guess(word, answer)),
             )
             if finished:
                 cursor.execute(
                     """
-                    UPDATE dbo.league_hole_entries
+                    UPDATE dbo.games
                     SET attempts = ?, status = ?, points = ?, completed_at = SYSUTCDATETIME()
-                    WHERE hole_id = ? AND player_id = ?
+                    WHERE id = ?
                     """,
-                    (attempts, "solved" if solved else "unsolved",
-                     scoring.golf_points(attempts, solved=solved), str(hole_id), str(player_id)),
+                    (attempts, "solved" if solved else "unsolved", scoring.golf_points(attempts, solved=solved), game_id),
                 )
                 # The hole closes by itself once every current member has finished.
                 cursor.execute(
                     """
                     SELECT COUNT(*) FROM dbo.league_members AS m
                     WHERE m.league_id = ? AND NOT EXISTS (
-                        SELECT 1 FROM dbo.league_hole_entries AS e
-                        WHERE e.hole_id = ? AND e.player_id = m.player_id AND e.status <> 'in_progress'
+                        SELECT 1 FROM dbo.league_hole_entries AS e JOIN dbo.games AS g ON g.id = e.game_id
+                        WHERE e.hole_id = ? AND e.player_id = m.player_id AND g.status <> 'in_progress'
                     )
                     """,
                     (str(league_id), str(hole_id)),
@@ -401,10 +429,7 @@ def submit_guess(league_id: UUID, number: int, body: GuessBody, request: Request
                 if cursor.fetchone()[0] == 0:
                     close_hole(cursor, hole_id)
             else:
-                cursor.execute(
-                    "UPDATE dbo.league_hole_entries SET attempts = ? WHERE hole_id = ? AND player_id = ?",
-                    (attempts, str(hole_id), str(player_id)),
-                )
+                cursor.execute("UPDATE dbo.games SET attempts = ? WHERE id = ?", (attempts, game_id))
             return {"hole": hole_view(cursor, find_hole(cursor, league_id, number), league_id, player_id, ordered_members(cursor, league_id))}
     except (DatabaseConfigurationError, mssql_python.Error) as exc:
         raise database_unavailable(exc) from None

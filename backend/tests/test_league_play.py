@@ -216,6 +216,67 @@ class LeaguePlayTests(AccountTestCase):
 
         self.assertEqual(statuses, [200, 409, 409, 409])
 
+    def test_each_players_hole_is_a_league_game_linked_to_the_hole(self):
+        self.start_hole_one()
+        self.play(self.guest, 1, ["about", "crane"])
+        self.owner.post(f"{self.base}/holes/1/close", headers=ORIGIN)
+        hole_id = self.owner.get(f"{self.base}/holes/1").json()["hole"]["id"]
+
+        with get_connection() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT g.id, g.mode, g.status, g.attempts, g.points, g.answer,
+                       (SELECT COUNT(*) FROM dbo.game_guesses AS gg WHERE gg.game_id = g.id)
+                FROM dbo.league_hole_entries AS e JOIN dbo.games AS g ON g.id = e.game_id
+                WHERE e.hole_id = ? ORDER BY g.points
+                """,
+                (hole_id,),
+            )
+            games = cursor.fetchall()
+
+        self.assertEqual([tuple(row[1:]) for row in games], [
+            ("league", "solved", 2, -2, "crane", 2),
+            ("league", "dnf", 0, 3, "crane", 0),
+        ])
+        # League games are only played through the league, never through the Solo endpoints.
+        self.assertEqual(self.guest.get(f"/games/{games[0][0]}").status_code, 404)
+        self.assertEqual(
+            self.guest.post(f"/games/{games[0][0]}/guesses", json={"word": "crane", "guess_number": 3}, headers=ORIGIN).status_code,
+            404,
+        )
+        self.assertEqual(self.guest.get("/profile").json()["stats"]["holes_played"], 0)
+        self.assertEqual(self.guest.get("/profile").json()["recent_holes"][0]["mode"], "league")
+
+    def test_the_database_allows_one_game_per_player_per_hole(self):
+        self.start_hole_one()
+        self.guess(self.guest, 1, "about", 1)
+
+        with self.assertRaises(Exception):
+            with get_connection() as connection, connection.cursor() as cursor:
+                # Reusing the guest's game for a second entry breaks the one-entry-per-game rule.
+                cursor.execute(
+                    """
+                    INSERT INTO dbo.league_hole_entries (hole_id, player_id, game_id)
+                    SELECT e.hole_id, m.player_id, e.game_id
+                    FROM dbo.league_hole_entries AS e
+                    JOIN dbo.league_holes AS h ON h.id = e.hole_id
+                    JOIN dbo.league_members AS m ON m.league_id = h.league_id AND m.player_id <> e.player_id
+                    WHERE h.league_id = ?
+                    """,
+                    (self.league["id"],),
+                )
+        with self.assertRaises(Exception):
+            with get_connection() as connection, connection.cursor() as cursor:
+                # Only league games can be left unfinished.
+                cursor.execute(
+                    """
+                    UPDATE dbo.games SET mode = 'solo', status = 'dnf', points = 3, completed_at = SYSUTCDATETIME()
+                    WHERE id IN (SELECT game_id FROM dbo.league_hole_entries AS e
+                                 JOIN dbo.league_holes AS h ON h.id = e.hole_id WHERE h.league_id = ?)
+                    """,
+                    (self.league["id"],),
+                )
+
     def test_a_league_can_only_have_one_open_hole(self):
         self.open_hole()
         with self.assertRaises(Exception):

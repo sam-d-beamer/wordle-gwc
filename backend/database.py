@@ -17,10 +17,15 @@ class DatabaseConfigurationError(RuntimeError):
 def get_connection(database="wordle-gwc"):
     server = os.getenv("WORDLE_GWC_DB_SERVER")
     if server:
+        # Azure uses the Container App's managed identity. Set WORDLE_GWC_DB_AUTH=ActiveDirectoryDefault to run
+        # migrate.py from a workstation as whoever is signed in to the Azure CLI.
+        authentication = os.getenv("WORDLE_GWC_DB_AUTH", "ActiveDirectoryMSI")
+        if authentication not in ("ActiveDirectoryMSI", "ActiveDirectoryDefault"):
+            raise DatabaseConfigurationError("WORDLE_GWC_DB_AUTH must be ActiveDirectoryMSI or ActiveDirectoryDefault.")
         return mssql_python.connect(
             server=server,
             database=database,
-            authentication="ActiveDirectoryMSI",
+            authentication=authentication,
             encrypt="yes",
             trust_server_certificate="no",
             timeout=60,

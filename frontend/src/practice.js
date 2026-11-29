@@ -7,8 +7,14 @@ const answers = [
   'quilt', 'river', 'slope', 'stork', 'trail', 'tulip', 'wheat', 'zebra',
 ]
 
-export function createHole(answer = answers[Math.floor(Math.random() * answers.length)]) {
-  return { answer, guesses: [], draft: '', error: '', status: 'playing' }
+// The id lets the API recognise a retried save of the same hole for a signed-in player.
+export function createHole(answer = answers[Math.floor(Math.random() * answers.length)], id = crypto.randomUUID()) {
+  return { id, answer, guesses: [], draft: '', error: '', status: 'playing' }
+}
+
+// What a signed-in player's finished hole sends to POST /games/practice. The API re-scores it.
+export function practiceSaveBody(hole) {
+  return { client_ref: hole.id, answer: hole.answer, guesses: hole.guesses.map((guess) => guess.word) }
 }
 
 export function nextHole(previousAnswer) {

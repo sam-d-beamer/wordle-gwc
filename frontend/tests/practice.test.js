@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { getGameKey, getKeyboardFeedback } from '../src/keyboard.js'
-import { createHole, getHolePoints, MAX_GUESSES, nextHole, playKey, scoreGuess } from '../src/practice.js'
+import { createHole, getHolePoints, MAX_GUESSES, nextHole, playKey, practiceSaveBody, scoreGuess } from '../src/practice.js'
 
 const allowedWords = new Set(
   readFileSync(new URL('../src/practice-words.txt', import.meta.url), 'utf8').trim().split(/\r?\n/),
@@ -76,4 +76,13 @@ test('physical input maps to on-screen actions and leaves shortcuts and composit
   assert.equal(getGameKey({ key: 'A', ctrlKey: true }), null)
   assert.equal(getGameKey({ key: 'A', isComposing: true }), null)
   assert.equal(getGameKey({ key: 'Tab' }), null)
+})
+
+test('each hole gets its own id and a finished hole becomes the save body the API re-scores', () => {
+  const hole = press(createHole('apple'), 'p', 'a', 'p', 'e', 'r', 'Enter', 'a', 'p', 'p', 'l', 'e', 'Enter')
+
+  assert.match(hole.id, /^[0-9a-f-]{36}$/)
+  assert.notEqual(nextHole(hole.answer).id, hole.id)
+  assert.equal(hole.status, 'solved')
+  assert.deepEqual(practiceSaveBody(hole), { client_ref: hole.id, answer: 'apple', guesses: ['paper', 'apple'] })
 })
