@@ -6,8 +6,17 @@ from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
-# Short-lived connections: the API scales to zero and holds no state between requests.
-mssql_python.pooling(enabled=False)
+# Reuse connections between requests. Opening a new encrypted connection to Azure SQL (with a managed-identity
+# token) costs about a quarter of a second, which would otherwise be paid on every API call. Closing a pooled
+# connection rolls back anything uncommitted, and the driver resets it before handing it out again. Idle
+# connections close after 10 minutes, well inside Azure SQL's 30-minute idle cut-off.
+#
+# The driver raises an error rather than waiting when the pool is full, so it must hold one connection for each
+# request FastAPI can run at once: its thread pool allows 40, in one uvicorn process, and each request uses one
+# connection. Azure SQL Basic allows 300 sessions.
+POOL_SIZE = 40
+POOL_IDLE_SECONDS = 600
+mssql_python.pooling(max_size=POOL_SIZE, idle_timeout=POOL_IDLE_SECONDS)
 
 
 class DatabaseConfigurationError(RuntimeError):

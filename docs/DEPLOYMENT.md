@@ -121,7 +121,19 @@ If it returns zero rows when run as the Entra admin, create the database user as
 
 ## Cold starts and the database tier
 
-The Container App scales to zero, so the first request after a quiet spell waits for a replica to start, usually a few seconds. Azure SQL is on the **Basic (5 DTU)** tier (about US$5/month, 2 GB max, locally redundant backups with 7 days of point-in-time restore). It's always on, so there's no database wake-up. The frontend still wakes the API before steps that need it: **Sign in** polls `/ready` and shows "Waking up the server…" before redirecting to Google, and loading messages explain a slow first load after four seconds. The API image is built on `python:3.13-slim-bookworm` (about 300 MB instead of 1.6 GB) so a new replica pulls and starts faster.
+The Container App keeps **one replica always on** (0.25 vCPU, 0.5 GiB, about US$4–6/month at idle rates), so there's normally no cold start. It used to scale to zero after five idle minutes. A new replica then landed on a fresh node, downloaded and unpacked the whole image, and the first request took about 27 seconds. Azure SQL is on the **Basic (5 DTU)** tier (about US$5/month, 2 GB max, locally redundant backups with 7 days of point-in-time restore). It's always on, so there's no database wake-up. A replica still restarts during a release or a platform update, so the frontend still wakes the API before steps that need it: **Sign in** polls `/ready` and shows "Waking up the server…" before redirecting to Google, and loading messages explain a slow first load after four seconds. The API image is built on `python:3.13-slim-bookworm` (about 300 MB instead of 1.6 GB) so a new replica pulls and starts faster.
+
+To check or change the replica settings:
+
+```powershell
+az containerapp show -g wordle-gwc -n wordle-gwc-api --query "{min:properties.template.scale.minReplicas, max:properties.template.scale.maxReplicas, cpu:properties.template.containers[0].resources.cpu, memory:properties.template.containers[0].resources.memory}"
+# Always on (current):
+az containerapp update -g wordle-gwc -n wordle-gwc-api --min-replicas 1 --max-replicas 1 --cpu 0.25 --memory 0.5Gi
+# Scale to zero again (no idle cost, about 27 s first request after five idle minutes):
+az containerapp update -g wordle-gwc -n wordle-gwc-api --min-replicas 0
+```
+
+The API also reuses database connections through the driver's pool (see `backend/database.py`). Opening a new encrypted connection to Azure SQL with a managed-identity token takes about a quarter of a second, which used to be paid on every request.
 
 The database moved from the free serverless offer to Basic because the free offer paused after an hour idle, and resuming took up to a minute. Its monthly allowance would also have paused the database until the next month once used up. To check the tier:
 

@@ -1,5 +1,5 @@
-// The API scales to zero and Azure SQL pauses when idle, so the first request in a while can take up to a
-// minute. These helpers wake both before a step that needs them and tell the player what's happening.
+// The API normally keeps a replica running, but a release or platform restart can still leave it starting up for
+// a while. These helpers wake it before a step that needs it and tell the player what's happening.
 
 export const WAKE_NOTE_DELAY_MS = 4000
 export const WAKE_TIMEOUT_MS = 90000
