@@ -24,6 +24,9 @@ if app_origin := os.getenv("APP_ORIGIN", "").strip().rstrip("/"):
         allow_origins=[app_origin],
         allow_credentials=True,
         allow_methods=["GET", "POST"],
+        # Each JSON POST from the frontend needs a CORS preflight, which is an extra round trip to the API.
+        # Let browsers remember the answer for two hours (the most Chromium allows) instead of the default 10 minutes.
+        max_age=7200,
     )
 
 app.include_router(auth_router)

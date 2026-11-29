@@ -169,6 +169,8 @@ class CorsTests(unittest.TestCase):
         self.assertNotIn("access-control-allow-origin", other.headers)
         self.assertEqual(preflight.status_code, 200)
         self.assertIn("content-type", preflight.headers["access-control-allow-headers"].lower())
+        # Browsers can skip the preflight round trip for two hours.
+        self.assertEqual(preflight.headers["access-control-max-age"], "7200")
 
 
 if __name__ == "__main__":

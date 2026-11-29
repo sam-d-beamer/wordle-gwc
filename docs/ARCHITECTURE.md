@@ -37,7 +37,7 @@ flowchart TB
 | Frontend | React, JavaScript, Vite, plain CSS | Learn fundamentals before introducing TypeScript or a UI framework |
 | Frontend hosting | Azure Static Web Apps Free | Static assets are available independently of API scale-to-zero |
 | Backend | Python, FastAPI, Uvicorn | Stateless REST API; containerised via Docker |
-| Backend hosting | Azure Container Apps Consumption | HTTP ingress enabled; `minReplicas: 0`; monitor cold starts |
+| Backend hosting | Azure Container Apps Consumption | HTTP ingress enabled; one always-on replica (0.25 vCPU, 0.5 GiB) |
 | Database | Azure SQL Database Basic (5 DTU) | Always on, about US$5/month; tables for players, games, leagues, holes, guesses and results |
 | Images | Azure Container Registry (candidate) | Can incur charges even when Container Apps stays within free allowances; assess alternatives before provisioning |
 | CI/CD | GitHub Actions | Lint, test, build; deploy using OIDC where supported |
@@ -77,8 +77,8 @@ flowchart TB
 ## Cost, availability and limitations
 
 - Static Web Apps Free provides static hosting, but the chosen plan has quota/features restrictions.
-- Container Apps Consumption can scale to zero; there may be API cold starts, and other attached resources may generate charges.
-- Azure SQL uses the **Basic (5 DTU)** tier, about US$5/month, with a 2 GB size limit and 7 days of point-in-time restore. It started on the free serverless offer, but that pauses after an hour idle. Resuming took up to a minute on the first request, which made sign-in slow. Its monthly allowance (about 55 awake-hours) would also have taken the database offline for the rest of the month once used up. Basic is always on, so only the API container has a cold start, and that usually takes a few seconds.
+- The API keeps one replica always on, about US$4–6/month at idle rates. It used to scale to zero, but on the Consumption plan a new replica downloads and unpacks the whole image on a fresh node, so the first request after five idle minutes took about 27 seconds. Setting `minReplicas` back to 0 removes the cost and brings that wait back.
+- Azure SQL uses the **Basic (5 DTU)** tier, about US$5/month, with a 2 GB size limit and 7 days of point-in-time restore. It started on the free serverless offer, but that pauses after an hour idle. Resuming took up to a minute on the first request, which made sign-in slow. Its monthly allowance (about 55 awake-hours) would also have taken the database offline for the rest of the month once used up. Basic is always on, so there's no database wake-up.
 - Basic is sized for a handful of players. Check DTU usage and data size before the player base grows.
 - Azure Container Registry, logging, networking, domain registration and data egress require individual cost checks. Configure a budget and cost alerts before deployment.
 - All cost and service-limit claims must be rechecked before provisioning resources.
