@@ -118,3 +118,14 @@ WHERE name = N'wordle-gwc-api';
 ```
 
 If it returns zero rows when run as the Entra admin, create the database user as shown above and retry `/ready`. Changes to the database user take effect without deploying a new app revision.
+
+## Cold starts and the free SQL allowance
+
+The Container App scales to zero, and the free Azure SQL database pauses 60 minutes after its last request. Resuming it takes tens of seconds. The frontend wakes both before steps that need them: **Sign in** polls `/ready` and shows "Waking up the server…" before redirecting to Google, and loading messages explain a slow first load after four seconds. The API image is built on `python:3.13-slim-bookworm` (about 300 MB instead of 1.6 GB) so a new replica pulls and starts faster.
+
+The free database allows 100,000 vCore-seconds a month. It bills at least 0.5 vCore while awake, so each wake-up costs at least 1,800 vCore-seconds (an hour at 0.5 vCore). With `freeLimitExhaustionBehavior` set to `AutoPause`, the database pauses until the next month once the allowance runs out. Don't keep it awake artificially. Check usage with:
+
+```powershell
+$db = az sql db show -g wordle-gwc -s wordle-gwc -n wordle-gwc --query id -o tsv
+az monitor metrics list --resource $db --metric free_amount_remaining --interval P1D --aggregation Minimum -o table
+```

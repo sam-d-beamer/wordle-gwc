@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { accountRequest, googleLoginUrl } from './account.js'
+import { accountRequest } from './account.js'
 import { GameBoard, GuessAnnouncement, Keyboard } from './GameBoard.jsx'
 import { getGameKey } from './keyboard.js'
 import { describeFinishedHole, formatDuration, formatPoints, nextDraft, PLAY_SOURCES } from './play.js'
 import { MAX_GUESSES, WORD_LENGTH } from './practice.js'
+import { Loading, SignInLink } from './Waking.jsx'
 
 const jsonHeaders = { 'Content-Type': 'application/json' }
 
@@ -160,7 +161,7 @@ export default function Play({ account, source = 'daily' }) {
 
   let body
   if (account.status === 'loading' || (user && status === 'loading')) {
-    body = <p role="status">Loading your hole…</p>
+    body = <Loading>Loading your hole…</Loading>
   } else if (account.status === 'error') {
     body = (
       <>
@@ -175,7 +176,7 @@ export default function Play({ account, source = 'daily' }) {
         {account.sessionExpired && <p role="status">Your session expired. Sign in again to keep playing.</p>}
         <p>Saved holes are scored by the server and appear on your Profile. You can still <a href="#play/practice">play Practice as a guest</a>.</p>
         {account.googleEnabled ? (
-          <a className="account-button" href={googleLoginUrl}>Continue with Google</a>
+          <SignInLink className="account-button">Continue with Google</SignInLink>
         ) : (
           <button className="account-button" type="button" disabled>Continue with Google</button>
         )}

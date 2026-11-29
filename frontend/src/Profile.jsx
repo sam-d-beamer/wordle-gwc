@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { accountRequest, googleLoginUrl } from './account.js'
+import { accountRequest } from './account.js'
 import { formatDuration, formatPoints } from './play.js'
+import { Loading, SignInLink } from './Waking.jsx'
 
 const dateFormat = new Intl.DateTimeFormat('en-AU', { dateStyle: 'long', timeZone: 'Australia/Sydney' })
 const shortDateFormat = new Intl.DateTimeFormat('en-AU', { day: 'numeric', month: 'short', timeZone: 'Australia/Sydney' })
@@ -119,7 +120,7 @@ function PlayerDetails({ user, onSessionExpired }) {
     <>
       <h2>{user.display_name}</h2>
       {joinedAt && <p>Member since <time dateTime={joinedAt.toISOString()}>{dateFormat.format(joinedAt)}</time></p>}
-      {status === 'loading' && <p role="status">Loading profile details…</p>}
+      {status === 'loading' && <Loading>Loading profile details…</Loading>}
       {status === 'ready' && results && <Results {...results} />}
       {status === 'error' && (
         <>
@@ -139,7 +140,7 @@ export default function Profile({ account, loginFailed }) {
     <main className="profile-page">
       <h1 tabIndex={-1}>Profile</h1>
       <section className="profile-card" aria-label="Account">
-        {account.status === 'loading' && <p role="status">Checking your sign-in status…</p>}
+        {account.status === 'loading' && <Loading>Checking your sign-in status…</Loading>}
         {account.status === 'error' && (
           <>
             <p role="alert">Could not check your sign-in status.</p>
@@ -163,7 +164,7 @@ export default function Profile({ account, loginFailed }) {
             {loginFailed && <p role="alert">Google sign-in didn’t complete. You can try again.</p>}
             {account.sessionExpired && <p role="status">Your session expired. Sign in again to view your profile.</p>}
             {account.googleEnabled ? (
-              <a className="account-button" href={googleLoginUrl}>Continue with Google</a>
+              <SignInLink className="account-button">Continue with Google</SignInLink>
             ) : (
               <>
                 <p>Google sign-in is currently unavailable. You can <a href="#play/practice">play Practice as a guest</a>.</p>

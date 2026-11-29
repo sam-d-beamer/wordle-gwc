@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { accountRequest, googleLoginUrl } from './account.js'
+import { accountRequest } from './account.js'
 import { DEFAULT_TIMEZONE, errorMessage, formatJoinCode, isJoinCode, normalizeJoinCode, timezoneOptions } from './leagues.js'
 import LeagueHoles from './LeagueHoles.jsx'
+import { Loading, SignInLink } from './Waking.jsx'
 
 const jsonHeaders = { 'Content-Type': 'application/json' }
 const zones = timezoneOptions()
@@ -69,7 +70,7 @@ function LeagueDetail({ id, onBack, onLeft, api, userId }) {
   return (
     <section className="profile-card" aria-label="League">
       <button className="link-button" type="button" onClick={onBack}>← All leagues</button>
-      {status === 'loading' && <p role="status">Loading league…</p>}
+      {status === 'loading' && <Loading>Loading league…</Loading>}
       {status === 'missing' && <p role="alert">That league couldn’t be found. You may have left it.</p>}
       {status === 'error' && (
         <>
@@ -184,7 +185,7 @@ export default function Leagues({ account }) {
 
   let body
   if (account.status === 'loading') {
-    body = <p role="status">Checking your sign-in status…</p>
+    body = <Loading>Checking your sign-in status…</Loading>
   } else if (account.status === 'error') {
     body = (
       <section className="profile-card">
@@ -199,7 +200,7 @@ export default function Leagues({ account }) {
         {account.sessionExpired && <p role="status">Your session expired. Sign in again to see your leagues.</p>}
         <p>Leagues are for signed-in players so everyone’s results stay with them. You can still <a href="#play/practice">play Practice as a guest</a>.</p>
         {account.googleEnabled ? (
-          <a className="account-button" href={googleLoginUrl}>Continue with Google</a>
+          <SignInLink className="account-button">Continue with Google</SignInLink>
         ) : (
           <button className="account-button" type="button" disabled>Continue with Google</button>
         )}
@@ -221,7 +222,7 @@ export default function Leagues({ account }) {
       <>
         <section className="profile-card" aria-label="Your leagues">
           <h2>Your leagues</h2>
-          {status === 'loading' && <p role="status">Loading your leagues…</p>}
+          {status === 'loading' && <Loading>Loading your leagues…</Loading>}
           {status === 'error' && (
             <>
               <p role="alert">Could not load your leagues.</p>

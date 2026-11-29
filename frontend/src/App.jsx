@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { googleLoginUrl, useAccount } from './account.js'
+import { useAccount } from './account.js'
 import Home from './Home.jsx'
 import Leaderboards from './Leaderboards.jsx'
 import Leagues from './Leagues.jsx'
@@ -15,6 +15,7 @@ import {
   rememberNavCollapsed,
 } from './routes.js'
 import './App.css'
+import { SignInLink } from './Waking.jsx'
 
 const pages = [
   { id: 'home', label: 'Home' },
@@ -94,7 +95,9 @@ export default function App() {
             ))}
             {account.status !== 'loading' && !account.user && (
               <div className="account-nav">
-                <a className="account-action" href={account.googleEnabled ? googleLoginUrl : '#profile'}>Sign in</a>
+                {account.googleEnabled
+                  ? <SignInLink className="account-action" compact>Sign in</SignInLink>
+                  : <a className="account-action" href="#profile">Sign in</a>}
               </div>
             )}
           </nav>

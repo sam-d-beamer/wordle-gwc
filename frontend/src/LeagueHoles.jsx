@@ -12,6 +12,7 @@ import {
 } from './leaguePlay.js'
 import { formatPoints, nextDraft } from './play.js'
 import { WORD_LENGTH } from './practice.js'
+import { Loading } from './Waking.jsx'
 
 const jsonHeaders = { 'Content-Type': 'application/json' }
 const POLL_MS = 10000
@@ -184,7 +185,7 @@ export default function LeagueHoles({ leagueId, isOwner, api, userId }) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [busy, handleKey, playing])
 
-  if (status === 'loading') return <p role="status">Loading holes…</p>
+  if (status === 'loading') return <Loading>Loading holes…</Loading>
   if (status === 'error') {
     return (
       <>
