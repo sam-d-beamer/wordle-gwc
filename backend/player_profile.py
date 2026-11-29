@@ -26,7 +26,7 @@ def profile(request: Request, response: Response):
         with get_connection() as connection, connection.cursor() as cursor:
             player = require_player(cursor, request)
             player_id = str(player[0])
-            # Solo and Practice totals are kept apart: Practice is scored from what the browser sends.
+            # Solo, Daily and Practice totals are kept apart: Practice is scored from what the browser sends.
             # League results belong to each league's standings.
             cursor.execute(
                 """
@@ -34,7 +34,7 @@ def profile(request: Request, response: Response):
                        COALESCE(SUM(CASE WHEN status = 'solved' THEN 1 ELSE 0 END), 0),
                        COALESCE(SUM(CAST(points AS int)), 0),
                        MIN(points)
-                FROM dbo.games WHERE player_id = ? AND mode IN ('solo', 'practice') AND status <> 'in_progress'
+                FROM dbo.games WHERE player_id = ? AND mode IN ('solo', 'practice', 'daily') AND status <> 'in_progress'
                 GROUP BY mode
                 """,
                 (player_id,),
@@ -42,7 +42,7 @@ def profile(request: Request, response: Response):
             totals = {row[0]: row[1:] for row in cursor.fetchall()}
             cursor.execute(
                 """
-                SELECT TOP (?) id, answer, status, attempts, points, completed_at, mode
+                SELECT TOP (?) id, answer, status, attempts, points, completed_at, mode, duration_ms
                 FROM dbo.games WHERE player_id = ? AND status <> 'in_progress'
                 ORDER BY completed_at DESC, started_at DESC
                 """,
@@ -50,7 +50,7 @@ def profile(request: Request, response: Response):
             )
             recent = [
                 {"id": str(row[0]), "answer": row[1], "status": row[2], "attempts": row[3],
-                 "points": row[4], "completed_at": utc(row[5]), "mode": row[6]}
+                 "points": row[4], "completed_at": utc(row[5]), "mode": row[6], "duration_ms": row[7]}
                 for row in cursor.fetchall()
             ]
     except (DatabaseConfigurationError, mssql_python.Error) as error:
@@ -60,5 +60,6 @@ def profile(request: Request, response: Response):
         "user": {"id": player_id, "display_name": player[1], "joined_at": utc(player[2])},
         "stats": stats(totals.get("solo")),
         "practice_stats": stats(totals.get("practice")),
+        "daily_stats": stats(totals.get("daily")),
         "recent_holes": recent,
     }

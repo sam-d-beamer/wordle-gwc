@@ -69,6 +69,7 @@ class AccountTestCase(unittest.TestCase):
             for player_id in player_ids:
                 cursor.execute("DELETE FROM dbo.leagues WHERE created_by = ?", (player_id,))
             for player_id in player_ids:
+                cursor.execute("DELETE FROM dbo.daily_games WHERE player_id = ?", (player_id,))
                 cursor.execute("DELETE FROM dbo.league_members WHERE player_id = ?", (player_id,))
                 cursor.execute("DELETE FROM dbo.players WHERE id = ?", (player_id,))
 

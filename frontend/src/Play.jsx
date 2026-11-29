@@ -2,15 +2,18 @@ import { useCallback, useEffect, useState } from 'react'
 import { accountRequest, googleLoginUrl } from './account.js'
 import { GameBoard, GuessAnnouncement, Keyboard } from './GameBoard.jsx'
 import { getGameKey } from './keyboard.js'
-import { describeFinishedHole, formatPoints, nextDraft } from './play.js'
+import { describeFinishedHole, formatDuration, formatPoints, nextDraft, PLAY_SOURCES } from './play.js'
 import { MAX_GUESSES, WORD_LENGTH } from './practice.js'
 
 const jsonHeaders = { 'Content-Type': 'application/json' }
 
-export default function Play({ account }) {
+export default function Play({ account, source = 'solo' }) {
+  const config = PLAY_SOURCES[source]
   const { user, expireSession } = account
   const userId = user?.id
   const [hole, setHole] = useState(null)
+  // Daily holes belong to a date; Solo responses have none.
+  const [date, setDate] = useState(null)
   const [draft, setDraft] = useState('')
   const [message, setMessage] = useState('')
   const [status, setStatus] = useState('loading')
@@ -24,16 +27,21 @@ export default function Play({ account }) {
 
     async function loadCurrentHole() {
       try {
-        const response = await accountRequest('/games/current', { signal: controller.signal })
+        const response = await accountRequest(config.loadPath, { signal: controller.signal })
         if (controller.signal.aborted) return
         if (response.status === 401) {
           expireSession()
           return
         }
+        if (response.status === 503 && source === 'daily') {
+          setStatus('unavailable')
+          return
+        }
         if (!response.ok) throw new Error('Hole request failed')
-        const { game } = await response.json()
+        const body = await response.json()
         if (controller.signal.aborted) return
-        setHole(game)
+        setHole(body.game)
+        setDate(body.date ?? null)
         setStatus('ready')
       } catch {
         if (!controller.signal.aborted) setStatus('error')
@@ -42,39 +50,45 @@ export default function Play({ account }) {
 
     loadCurrentHole()
     return () => controller.abort()
-  }, [attempt, expireSession, userId])
+  }, [attempt, config, expireSession, source, userId])
 
   const startHole = useCallback(async () => {
     setBusy(true)
     setMessage('')
     try {
-      const response = await accountRequest('/games', { method: 'POST' })
+      const response = await accountRequest(config.startPath, { method: 'POST' })
       if (response.status === 401) {
         expireSession()
         return
       }
+      if (response.status === 503) {
+        setMessage('Today’s word isn’t available yet. Try again soon.')
+        return
+      }
       if (!response.ok) throw new Error('Start request failed')
-      const { game } = await response.json()
-      setHole(game)
+      const body = await response.json()
+      setHole(body.game)
+      setDate(body.date ?? null)
       setDraft('')
     } catch {
       setMessage('Could not start a hole. Check your connection and try again.')
     } finally {
       setBusy(false)
     }
-  }, [expireSession])
+  }, [config, expireSession])
 
-  const refreshHole = useCallback(async (id) => {
-    const response = await accountRequest(`/games/${id}`)
+  const refreshHole = useCallback(async (current) => {
+    const response = await accountRequest(config.refreshPath(current))
     if (response.status === 401) {
       expireSession()
       return
     }
     if (!response.ok) throw new Error('Refresh failed')
-    const { game } = await response.json()
-    setHole(game)
+    const body = await response.json()
+    setHole(body.game)
+    setDate(body.date ?? null)
     setDraft('')
-  }, [expireSession])
+  }, [config, expireSession])
 
   const submitGuess = useCallback(async () => {
     if (draft.length !== WORD_LENGTH) {
@@ -83,7 +97,7 @@ export default function Play({ account }) {
     }
     setBusy(true)
     try {
-      const response = await accountRequest(`/games/${hole.id}/guesses`, {
+      const response = await accountRequest(config.guessPath(hole, date), {
         method: 'POST',
         headers: jsonHeaders,
         body: JSON.stringify({ word: draft, guess_number: hole.guesses.length + 1 }),
@@ -93,8 +107,10 @@ export default function Play({ account }) {
       } else if (response.status === 422) {
         setMessage("That word isn't in the word list.")
       } else if (response.status === 409) {
-        await refreshHole(hole.id)
-        setMessage('Your board was out of date, so it has been refreshed.')
+        await refreshHole(hole)
+        setMessage(source === 'daily'
+          ? 'Your board was refreshed. If a new day has started, this is today’s word.'
+          : 'Your board was out of date, so it has been refreshed.')
       } else if (!response.ok) {
         throw new Error('Guess request failed')
       } else {
@@ -108,7 +124,7 @@ export default function Play({ account }) {
     } finally {
       setBusy(false)
     }
-  }, [draft, expireSession, hole, refreshHole])
+  }, [config, date, draft, expireSession, hole, refreshHole, source])
 
   useEffect(() => {
     if (!playing || busy) return
@@ -165,6 +181,16 @@ export default function Play({ account }) {
         )}
       </section>
     )
+  } else if (status === 'unavailable') {
+    body = (
+      <>
+        <p role="alert">Today’s word isn’t available yet. Try again soon.</p>
+        <button className="next-hole" type="button" onClick={() => {
+          setStatus('loading')
+          setAttempt((previous) => previous + 1)
+        }}>Retry</button>
+      </>
+    )
   } else if (status === 'error') {
     body = (
       <>
@@ -178,8 +204,8 @@ export default function Play({ account }) {
   } else if (!hole) {
     body = (
       <>
-        <p className="practice-hint">Play a hole that is saved to your Profile. The server picks the word and scores every guess.</p>
-        <button className="next-hole" type="button" onClick={startHole} disabled={busy}>Start a hole</button>
+        <p className="practice-hint">{config.intro}</p>
+        <button className="next-hole" type="button" onClick={startHole} disabled={busy}>{config.startLabel}</button>
         {message && <p role="alert">{message}</p>}
       </>
     )
@@ -194,23 +220,25 @@ export default function Play({ account }) {
         <div className="game-status" role="status">
           {finished ? describeFinishedHole(hole) : message}
           {finished && <strong> {formatPoints(hole.points)} golf points.</strong>}
+          {finished && hole.duration_ms !== null && hole.duration_ms !== undefined && ` Time ${formatDuration(hole.duration_ms)}.`}
           {!finished && !message && <GuessAnnouncement guess={hole.guesses.at(-1)} />}
         </div>
         <Keyboard guesses={hole.guesses} disabled={finished || busy} onKey={handleScreenKey} />
-        {finished && (
+        {finished && config.playAgain && (
           <>
             <button className="next-hole" type="button" onClick={startHole} disabled={busy}>Play another hole</button>
             {message && <p role="alert">{message}</p>}
           </>
         )}
-        <p className="practice-hint">Four guesses is par. This hole is saved to your Profile when it ends.</p>
+        {finished && !config.playAgain && <p className="practice-save">Come back tomorrow for the next word.</p>}
+        <p className="practice-hint">{config.hint}</p>
       </>
     )
   }
 
   return (
     <main className="practice play">
-      <h1 className="sr-only" tabIndex={-1}>Solo</h1>
+      <h1 className="sr-only" tabIndex={-1}>{config.title}</h1>
       {body}
     </main>
   )

@@ -1,5 +1,6 @@
 export const PLAY_MODES = [
   { id: 'practice', label: 'Practice' },
+  { id: 'daily', label: 'Daily' },
   { id: 'solo', label: 'Solo' },
   { id: 'leagues', label: 'Leagues' },
 ]

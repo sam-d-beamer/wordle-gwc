@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react'
-import { accountRequest } from './account.js'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { accountRequest, apiConfigured } from './account.js'
 import { GameBoard, GuessAnnouncement, Keyboard } from './GameBoard.jsx'
 import { getGameKey } from './keyboard.js'
-import { createHole, getHolePoints, MAX_GUESSES, nextHole, playKey, practiceSaveBody } from './practice.js'
+import { formatDuration } from './play.js'
+import {
+  createHole, getHolePoints, holeDuration, MAX_GUESSES, nextHole, playKey, practiceSaveBody, withWord,
+} from './practice.js'
 import practiceWords from './practice-words.txt?raw'
 
 const allowedWords = new Set(practiceWords.trim().split(/\r?\n/))
@@ -48,6 +51,51 @@ function usePracticeSave(hole, account) {
   return { save: signedIn || save === 'signed_out' ? save : undefined, retry: () => setRetries((count) => count + 1) }
 }
 
+const WORD_TIMEOUT_MS = 4000
+const wordDate = new Intl.DateTimeFormat('en-AU', { dateStyle: 'long', timeZone: 'UTC' })
+
+// A past NYT word from the API, or null if the API is unconfigured, asleep, slow or failing.
+async function fetchPastWord() {
+  if (!apiConfigured) return null
+  try {
+    const response = await accountRequest('/practice/word', { signal: AbortSignal.timeout(WORD_TIMEOUT_MS) })
+    if (!response.ok) return null
+    const word = await response.json()
+    return /^[a-z]{5}$/.test(word?.answer) ? { answer: word.answer, date: word.date } : null
+  } catch {
+    return null
+  }
+}
+
+// Keeps one past word ready so "Play another hole" never waits.
+function usePastWords(active) {
+  const ready = useRef(null)
+  const pending = useRef(null)
+
+  const prefetch = useCallback(() => {
+    if (ready.current) return Promise.resolve(ready.current)
+    if (pending.current) return pending.current
+    pending.current = fetchPastWord().then((word) => {
+      pending.current = null
+      ready.current = word
+      return word
+    })
+    return pending.current
+  }, [])
+
+  const take = useCallback(() => {
+    const word = ready.current
+    ready.current = null
+    return word
+  }, [])
+
+  useEffect(() => {
+    if (active) prefetch()
+  }, [active, prefetch])
+
+  return { prefetch, take }
+}
+
 const saveMessages = {
   saving: 'Saving to your profile…',
   saved: 'Saved to your profile.',
@@ -60,6 +108,26 @@ export default function Practice({ active, account }) {
   const points = getHolePoints(hole.status, hole.guesses.length)
   const latestGuess = hole.guesses.at(-1)
   const { save, retry } = usePracticeSave(hole, account)
+  const words = usePastWords(active)
+  const holeId = hole.id
+
+  // Swap a fallback word for a past NYT word if one arrives before the first guess, then line up the next.
+  useEffect(() => {
+    if (!active || hole.date) return
+    let current = true
+    words.prefetch()?.then(() => {
+      if (!current) return
+      const word = words.take()
+      if (word) setHole((latest) => (latest.id === holeId ? withWord(latest, word) : latest))
+      words.prefetch()
+    })
+    return () => { current = false }
+  }, [active, hole.date, holeId, words])
+
+  function playAnother() {
+    setHole(nextHole(hole.answer, words.take()))
+    words.prefetch()
+  }
 
   useEffect(() => {
     if (!active) return
@@ -79,8 +147,9 @@ export default function Practice({ active, account }) {
   }, [active])
 
   let message = hole.error
+  const time = formatDuration(holeDuration(hole))
   if (hole.status === 'solved') {
-    message = `Solved in ${hole.guesses.length} ${hole.guesses.length === 1 ? 'guess' : 'guesses'}.`
+    message = `Solved in ${hole.guesses.length} ${hole.guesses.length === 1 ? 'guess' : 'guesses'}${time ? ` in ${time}` : ''}.`
   } else if (hole.status === 'unsolved') {
     message = `The answer was ${hole.answer.toUpperCase()}.`
   }
@@ -114,17 +183,17 @@ export default function Practice({ active, account }) {
         </p>
       )}
 
+      {finished && hole.date && (
+        <p className="practice-save">This was the NYT word for {wordDate.format(new Date(`${hole.date}T00:00:00Z`))}.</p>
+      )}
+
       {finished && (
-        <button
-          type="button"
-          className="next-hole"
-          onClick={() => setHole(nextHole(hole.answer))}
-        >
+        <button type="button" className="next-hole" onClick={playAnother}>
           Play another hole
         </button>
       )}
 
-      <p className="practice-hint">Find the five-letter word. Four guesses is par.</p>
+      <p className="practice-hint">Find the five-letter word from a past NYT puzzle. Four guesses is par.</p>
     </main>
   )
 }

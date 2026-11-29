@@ -163,6 +163,19 @@ class GamesTests(AccountTestCase):
         self.assertEqual(len(owner.get(f"/games/{game['id']}").json()["game"]["guesses"]), 1)
         self.assertEqual(other.get("/profile").json()["stats"]["holes_played"], 0)
 
+    def test_a_finished_hole_records_how_long_it_took(self):
+        self.sign_in(self.new_subject())
+        game = self.start().json()["game"]
+
+        playing = self.guess(game, "about", 1).json()["game"]
+        solved = self.guess(game, "crane", 2).json()["game"]
+
+        self.assertIsNone(playing["duration_ms"])
+        self.assertGreaterEqual(solved["duration_ms"], 0)
+        with self.assertRaises(Exception):
+            with get_connection() as connection, connection.cursor() as cursor:
+                cursor.execute("UPDATE dbo.games SET duration_ms = -1 WHERE id = ?", (game["id"],))
+
     def test_database_rejects_inconsistent_results(self):
         self.sign_in(self.new_subject())
         game = self.start().json()["game"]

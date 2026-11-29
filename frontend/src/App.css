@@ -360,6 +360,23 @@
   padding: 8px 6px;
   border-bottom: 1px solid var(--line);
   text-align: left;
+  white-space: nowrap;
+}
+
+/* Wide tables scroll inside their card instead of squashing words onto several lines. */
+.table-scroll {
+  overflow-x: auto;
+}
+
+@media (max-width: 480px) {
+  .results-table {
+    font-size: 0.875rem;
+  }
+
+  .results-table th,
+  .results-table td {
+    padding: 8px 4px;
+  }
 }
 
 .results-table th {

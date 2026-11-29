@@ -6,6 +6,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from auth import auth_router
+from daily import daily_router, practice_router
 from database import DatabaseConfigurationError, get_connection
 from games import games_router
 from leagues import leagues_router
@@ -25,6 +26,8 @@ if app_origin := os.getenv("APP_ORIGIN", "").strip().rstrip("/"):
     )
 
 app.include_router(auth_router)
+app.include_router(daily_router)
+app.include_router(practice_router)
 app.include_router(games_router)
 app.include_router(leagues_router)
 app.include_router(league_play_router)

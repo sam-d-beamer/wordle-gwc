@@ -1,23 +1,49 @@
 export const WORD_LENGTH = 5
 export const MAX_GUESSES = 6
 
-// Practice puzzles have their own answer pool and do not depend on a daily feed.
+// Practice normally plays a past NYT word from the API. These words are the fallback, so Practice
+// still starts instantly when the API is asleep, unreachable or not configured.
 const answers = [
   'apple', 'cedar', 'daisy', 'frost', 'grove', 'maple', 'oasis', 'pearl',
   'quilt', 'river', 'slope', 'stork', 'trail', 'tulip', 'wheat', 'zebra',
 ]
 
+const MAX_SAVED_MS = 24 * 60 * 60 * 1000
+
 // The id lets the API recognise a retried save of the same hole for a signed-in player.
-export function createHole(answer = answers[Math.floor(Math.random() * answers.length)], id = crypto.randomUUID()) {
-  return { id, answer, guesses: [], draft: '', error: '', status: 'playing' }
+// `date` is the NYT day the word comes from (null for a fallback word). The clock starts with the board.
+export function createHole(
+  answer = answers[Math.floor(Math.random() * answers.length)],
+  { id = crypto.randomUUID(), date = null, startedAt = Date.now() } = {},
+) {
+  return { id, answer, date, startedAt, finishedAt: null, guesses: [], draft: '', error: '', status: 'playing' }
+}
+
+// A past NYT word that arrives after the board appeared replaces the fallback word, but only before the
+// first guess, so nobody's game changes under them. The clock restarts with the new word.
+export function withWord(hole, word, now = Date.now()) {
+  if (!word || hole.guesses.length > 0 || hole.status !== 'playing') return hole
+  return { ...hole, answer: word.answer, date: word.date, startedAt: now }
+}
+
+export function holeDuration(hole) {
+  if (hole.finishedAt === null || hole.startedAt === null) return null
+  return Math.max(0, Math.round(hole.finishedAt - hole.startedAt))
 }
 
 // What a signed-in player's finished hole sends to POST /games/practice. The API re-scores it.
 export function practiceSaveBody(hole) {
-  return { client_ref: hole.id, answer: hole.answer, guesses: hole.guesses.map((guess) => guess.word) }
+  const duration = holeDuration(hole)
+  return {
+    client_ref: hole.id,
+    answer: hole.answer,
+    guesses: hole.guesses.map((guess) => guess.word),
+    duration_ms: duration !== null && duration <= MAX_SAVED_MS ? duration : null,
+  }
 }
 
-export function nextHole(previousAnswer) {
+export function nextHole(previousAnswer, word = null) {
+  if (word) return createHole(word.answer, { date: word.date })
   const choices = answers.filter((answer) => answer !== previousAnswer)
   return createHole(choices[Math.floor(Math.random() * choices.length)])
 }
@@ -52,7 +78,7 @@ export function getHolePoints(status, attempts) {
   return null
 }
 
-export function playKey(hole, key, allowedWords) {
+export function playKey(hole, key, allowedWords, now = Date.now()) {
   if (hole.status !== 'playing') return hole
 
   if (key === 'Delete') {
@@ -84,5 +110,5 @@ export function playKey(hole, key, allowedWords) {
     status = 'unsolved'
   }
 
-  return { ...hole, guesses, draft: '', error: '', status }
+  return { ...hole, guesses, draft: '', error: '', status, finishedAt: status === 'playing' ? null : now }
 }
