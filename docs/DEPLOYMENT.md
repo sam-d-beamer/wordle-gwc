@@ -118,3 +118,13 @@ WHERE name = N'wordle-gwc-api';
 ```
 
 If it returns zero rows when run as the Entra admin, create the database user as shown above and retry `/ready`. Changes to the database user take effect without deploying a new app revision.
+
+## Cold starts and the database tier
+
+The Container App scales to zero, so the first request after a quiet spell waits for a replica to start, usually a few seconds. Azure SQL is on the **Basic (5 DTU)** tier (about US$5/month, 2 GB max, locally redundant backups with 7 days of point-in-time restore). It's always on, so there's no database wake-up. The frontend still wakes the API before steps that need it: **Sign in** polls `/ready` and shows "Waking up the server…" before redirecting to Google, and loading messages explain a slow first load after four seconds. The API image is built on `python:3.13-slim-bookworm` (about 300 MB instead of 1.6 GB) so a new replica pulls and starts faster.
+
+The database moved from the free serverless offer to Basic because the free offer paused after an hour idle, and resuming took up to a minute. Its monthly allowance would also have paused the database until the next month once used up. To check the tier:
+
+```powershell
+az sql db show -g wordle-gwc -s wordle-gwc -n wordle-gwc --query "{sku:currentSku.name, maxSizeBytes:maxSizeBytes, status:status}"
+```

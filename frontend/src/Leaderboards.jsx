@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { accountRequest, googleLoginUrl } from './account.js'
+import { accountRequest } from './account.js'
 import { BOARD_COLUMNS, boardPath, formatAverage, OVERALL, sortBoard } from './leaderboards.js'
 import { formatDuration, formatPoints } from './play.js'
+import { Loading, SignInLink } from './Waking.jsx'
 
 const todayFormat = new Intl.DateTimeFormat('en-AU', { dateStyle: 'long', timeZone: 'UTC' })
 
@@ -141,7 +142,7 @@ function SignedInBoards({ onSessionExpired }) {
           {leagues.map((league) => <option key={league.id} value={league.id}>{league.name}</option>)}
         </select>
       </div>
-      {status === 'loading' && <p role="status">Loading the leaderboard…</p>}
+      {status === 'loading' && <Loading>Loading the leaderboard…</Loading>}
       {status === 'error' && (
         <>
           <p role="alert">Could not load the leaderboard.</p>
@@ -165,7 +166,7 @@ export default function Leaderboards({ account }) {
   return (
     <main className="profile-page leaderboard-page">
       <h1 tabIndex={-1}>Leaderboards</h1>
-      {account.status === 'loading' && <p role="status">Checking your sign-in status…</p>}
+      {account.status === 'loading' && <Loading>Checking your sign-in status…</Loading>}
       {account.status === 'error' && (
         <>
           <p role="alert">Could not check your sign-in status.</p>
@@ -179,7 +180,7 @@ export default function Leaderboards({ account }) {
           {account.sessionExpired && <p role="status">Your session expired. Sign in again to see the leaderboards.</p>}
           <p>Leaderboards rank signed-in players by their saved holes. You can still <a href="#play/practice">play Practice as a guest</a>.</p>
           {account.googleEnabled ? (
-            <a className="account-button" href={googleLoginUrl}>Continue with Google</a>
+            <SignInLink className="account-button">Continue with Google</SignInLink>
           ) : (
             <button className="account-button" type="button" disabled>Continue with Google</button>
           )}

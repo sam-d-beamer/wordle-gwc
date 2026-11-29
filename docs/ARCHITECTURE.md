@@ -38,7 +38,7 @@ flowchart TB
 | Frontend hosting | Azure Static Web Apps Free | Static assets are available independently of API scale-to-zero |
 | Backend | Python, FastAPI, Uvicorn | Stateless REST API; containerised via Docker |
 | Backend hosting | Azure Container Apps Consumption | HTTP ingress enabled; `minReplicas: 0`; monitor cold starts |
-| Database | Azure SQL Database Free | Tables for players, games, participation, rounds, guesses and results |
+| Database | Azure SQL Database Basic (5 DTU) | Always on, about US$5/month; tables for players, games, leagues, holes, guesses and results |
 | Images | Azure Container Registry (candidate) | Can incur charges even when Container Apps stays within free allowances; assess alternatives before provisioning |
 | CI/CD | GitHub Actions | Lint, test, build; deploy using OIDC where supported |
 | IaC | Azure Bicep | Introduce once Azure resources are actually needed |
@@ -78,9 +78,8 @@ flowchart TB
 
 - Static Web Apps Free provides static hosting, but the chosen plan has quota/features restrictions.
 - Container Apps Consumption can scale to zero; there may be API cold starts, and other attached resources may generate charges.
-- Azure SQL Free is subject to eligibility and monthly free limits. Select **auto-pause when the free monthly allowance is exhausted** to avoid overage billing; the database then becomes unavailable until its allowance resets.
-- Azure SQL Free also pauses after idle periods, so **both API and DB may have wake-up delays**. Don't keep open DB connections solely to avoid cold starts: doing so can prevent the SQL database from auto-pausing.
-- Free Azure SQL is best treated as a hobby / proof-of-concept tier, not a production SLA.
+- Azure SQL uses the **Basic (5 DTU)** tier, about US$5/month, with a 2 GB size limit and 7 days of point-in-time restore. It started on the free serverless offer, but that pauses after an hour idle. Resuming took up to a minute on the first request, which made sign-in slow. Its monthly allowance (about 55 awake-hours) would also have taken the database offline for the rest of the month once used up. Basic is always on, so only the API container has a cold start, and that usually takes a few seconds.
+- Basic is sized for a handful of players. Check DTU usage and data size before the player base grows.
 - Azure Container Registry, logging, networking, domain registration and data egress require individual cost checks. Configure a budget and cost alerts before deployment.
 - All cost and service-limit claims must be rechecked before provisioning resources.
 

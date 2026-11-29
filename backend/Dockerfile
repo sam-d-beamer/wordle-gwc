@@ -1,6 +1,6 @@
 FROM ghcr.io/astral-sh/uv:0.12.5 AS uv
 
-FROM python:3.13-bookworm
+FROM python:3.13-slim-bookworm
 
 LABEL org.opencontainers.image.source="https://github.com/sam-d-beamer/wordle-gwc"
 
@@ -8,6 +8,10 @@ ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     UV_PYTHON_DOWNLOADS=never
+
+# The slim image keeps cold starts quick (a ~300 MB pull instead of 1.6 GB). The SQL driver bundled with
+# mssql-python needs these system libraries.
+RUN apt-get update     && apt-get install --yes --no-install-recommends libltdl7 libkrb5-3 libgssapi-krb5-2     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 

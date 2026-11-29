@@ -917,3 +917,14 @@ body:has(.nav-toggle[aria-expanded='false']) .practice {
 .accolade-label .badge {
   margin-left: 8px;
 }
+
+.wake-note {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+a[aria-busy='true'] {
+  cursor: progress;
+  opacity: 0.8;
+}
