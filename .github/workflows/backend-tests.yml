@@ -55,3 +55,23 @@ jobs:
       - name: Run API tests
         working-directory: backend
         run: uv run --locked python -m unittest discover -s tests -v
+
+  image:
+    name: Build the API image and check it starts
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Catches a module missing from the image, which unit tests can't see.
+      - name: Build and check /health
+        run: |
+          docker build --platform linux/amd64 -t wordle-gwc-api:ci ./backend
+          container=$(docker run --detach --publish 127.0.0.1:18080:8000 wordle-gwc-api:ci)
+          trap 'docker rm --force "$container" >/dev/null' EXIT
+          if ! curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 1 --max-time 3 http://127.0.0.1:18080/health; then
+            docker logs "$container"
+            exit 1
+          fi
