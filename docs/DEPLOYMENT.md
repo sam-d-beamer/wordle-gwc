@@ -79,6 +79,28 @@ ALTER ROLE db_datawriter ADD MEMBER [wordle-gwc-api];
 
 Grant narrower permissions as the schema grows. Apply [schema migrations](../README.md#apply-the-schema-to-azure-sql) separately.
 
+## Run migrations from a workstation
+
+`migrate.py` can apply migrations to Azure SQL as whoever is signed in to the Azure CLI. That identity needs a database user with `db_ddladmin`, `db_datareader` and `db_datawriter`, created by the Entra admin in Query Editor (`CREATE USER [name] FROM EXTERNAL PROVIDER WITH OBJECT_ID = '<object id>'`, then `ALTER ROLE ... ADD MEMBER`). Allow the workstation's public IP on the SQL server only for the session:
+
+```powershell
+$ip = (Invoke-RestMethod https://api.ipify.org)
+az sql server firewall-rule create -g wordle-gwc -s wordle-gwc -n release-workstation --start-ip-address $ip --end-ip-address $ip
+cd backend
+$env:WORDLE_GWC_DB_SERVER = 'wordle-gwc.database.windows.net'
+$env:WORDLE_GWC_DB_AUTH = 'ActiveDirectoryDefault'
+uv run --locked python migrate.py
+az sql server firewall-rule delete -g wordle-gwc -s wordle-gwc -n release-workstation
+```
+
+A migration that changes tables the running API uses must be released with the API version that expects it. Publish the image first, apply the migration, then immediately create the new Container App revision:
+
+```powershell
+az containerapp update -g wordle-gwc -n wordle-gwc-api --image ghcr.io/sam-d-beamer/wordle-gwc-api:<version>
+```
+
+Check `/health` and `/ready` on `https://api.wordle-gwc.com` afterwards, then merge the frontend change to `main`.
+
 ## Verify and troubleshoot
 
 | Endpoint | Expected result |

@@ -18,6 +18,8 @@ npm run dev
 
 Open the local URL printed by Vite. Run `npm test` for the Practice rules tests and `npm run build` to produce the static site in `frontend/dist`.
 
+Practice always plays in the browser, so it works for guests and never waits for the API. Guest holes aren't saved. When a signed-in player finishes a Practice hole, the browser sends its answer and guesses to `POST /games/practice` in the background. FastAPI re-checks every word, re-scores the hole, and saves it as a Practice game. An id made by the browser for each hole means a retried save returns the first one instead of saving twice. The browser knew the answer, so Practice totals are shown apart from Solo in Profile.
+
 Practice validates guesses against the five-letter entries from [ENABLE1](https://github.com/dolph/dictionary/blob/233d25a56b9ac8bef906916ccf091a976995cce0/enable1.txt), the public-domain word list compiled by M. Leo Cooper and Alan Beale. The Practice answers come from a small curated pool.
 
 ## Play saved holes
@@ -30,7 +32,10 @@ Signed-in players can open **Play** to play a hole that is saved to their Profil
 | `POST /games` | Start a hole, or return the unfinished one |
 | `GET /games/{id}` | One of the player's own holes |
 | `POST /games/{id}/guesses` | Submit `{"word", "guess_number"}`; returns the updated hole |
-| `GET /profile` | Profile, totals, and recent holes |
+| `POST /games/practice` | Save a finished signed-in Practice hole `{"client_ref", "answer", "guesses"}` |
+| `GET /profile` | Profile, Solo and Practice totals, and recent holes from every mode |
+
+Every saved game, whether Practice, Solo or League, is a row in `dbo.games` with a `mode`, and every guess is in `dbo.game_guesses`. The `/games/{id}` endpoints only play Solo holes. League games are played through their league.
 
 ## Leagues
 
@@ -50,7 +55,7 @@ Holes, competition scoring and standings come next and will build on the pure ru
 
 Inside a league the owner opens holes one at a time. Every member plays the same word, and the server picks it, hides it until the hole closes, validates each guess, and scores it (a retried guess is rejected, and concurrent guesses are serialised). A hole follows Ruleset 1's three-hole phases: hole 1 of a phase uses a **common starting word** chosen by that phase's selector (rotating through members in join order), and everyone's first guess must be that word; **last word first** isn't enforced because the league hasn't defined it; and **pick your own** needs nothing. A hole closes when every member has finished, or the owner closes it, in which case anyone unfinished scores +3.
 
-When a hole closes, the lowest number of guesses wins the Skins outright and the jackpot resets. If nobody solves it, the Skins jackpot carries to the next hole. If players finish level on guesses the rules can't say who wins (speed isn't defined), so the hole shows **needs a decision** and the owner picks one of the tied players or calls a tie. Each decision is saved in `league_hole_adjudications` and standings recalculate from the saved results, so later jackpots follow. Standings add Golf and Skins only. Speedle and MFC appear as **Pending** until the league decides how they are won, HMO isn't scored, the ★ only marks the current lowest total, and everything is labelled **Provisional** until every hole is decided. Members can't leave while a hole is open because how absences work isn't decided.
+When a hole closes, the lowest number of guesses wins the Skins outright and the jackpot resets. If nobody solves it, the Skins jackpot carries to the next hole. If players finish level on guesses the rules can't say who wins (speed isn't defined), so the hole shows **needs a decision** and the owner picks one of the tied players or calls a tie. Each player's play of a hole is a League game in `dbo.games`, and `league_hole_entries` links the hole and player to it. Each decision is saved in `league_hole_adjudications` and standings recalculate from the saved results, so later jackpots follow. Standings add Golf and Skins only. Speedle and MFC appear as **Pending** until the league decides how they are won, HMO isn't scored, the ★ only marks the current lowest total, and everything is labelled **Provisional** until every hole is decided. Members can't leave while a hole is open because how absences work isn't decided.
 
 | Endpoint | Purpose |
 | --- | --- |
@@ -140,4 +145,4 @@ FROM dbo.schema_migrations
 ORDER BY version;
 ```
 
-`001_player_accounts` creates players, provider identities, sessions, and pending OAuth login requests. `002_saved_holes` creates `games` and `game_guesses` for saved solo holes; a filtered unique index allows each player one unfinished hole, and check constraints keep points consistent with the result. `003_leagues` creates `leagues` and `league_members`, with a unique join code per league and a filtered unique index that allows exactly one owner per league. `004_league_holes` creates `league_holes`, `league_hole_entries`, `league_hole_guesses` and `league_hole_adjudications`; a filtered unique index allows one open hole per league, and check constraints keep results and Skins outcomes consistent. Dates are stored in UTC. Session, state, and browser-token hashes use the 32 raw bytes of SHA-256.
+`001_player_accounts` creates players, provider identities, sessions, and pending OAuth login requests. `002_saved_holes` creates `games` and `game_guesses` for saved solo holes; a filtered unique index allows each player one unfinished hole, and check constraints keep points consistent with the result. `003_leagues` creates `leagues` and `league_members`, with a unique join code per league and a filtered unique index that allows exactly one owner per league. `004_league_holes` creates `league_holes`, `league_hole_entries`, `league_hole_guesses` and `league_hole_adjudications`; a filtered unique index allows one open hole per league, and check constraints keep results and Skins outcomes consistent. `005_unified_games` moves every saved game into `games`. It adds a `mode` column (`practice`, `solo` or `league`) and a `client_ref` for Practice saves. It moves each league entry's result into a League game and its guesses into `game_guesses`, keeping their timestamps. It then drops `league_hole_guesses` and reduces `league_hole_entries` to `(hole_id, player_id, game_id)`, with `game_id` unique and referencing `games`. The one-unfinished-hole rule now applies to Solo games only, and only League games can be did-not-finish. **Release 005 together with the API version that expects it.** Earlier API versions read the dropped league columns, and this version needs the new ones. Dates are stored in UTC. Session, state, and browser-token hashes use the 32 raw bytes of SHA-256.

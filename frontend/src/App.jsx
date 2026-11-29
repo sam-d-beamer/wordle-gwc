@@ -129,7 +129,7 @@ export default function App() {
 
       <div ref={screens}>
         <div className="practice-screen" hidden={!practicing}>
-          <Practice active={practicing} />
+          <Practice active={practicing} account={account} />
         </div>
         {route.page === 'home' && <Home />}
         {route.page === 'play' && route.mode === 'solo' && (

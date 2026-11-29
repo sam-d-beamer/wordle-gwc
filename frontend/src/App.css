@@ -775,6 +775,19 @@ body:has(.nav-toggle[aria-expanded='false']) .practice {
   outline-offset: 2px;
 }
 
+.practice-save {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.practice-save .link-button {
+  margin: 0;
+  padding: 2px 4px;
+  text-decoration: underline;
+}
+
 .practice-hint {
   margin: 0;
   color: var(--muted);
