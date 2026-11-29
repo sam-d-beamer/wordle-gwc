@@ -37,6 +37,25 @@ def database_available():
         return False
 
 
+def seed_game(player_id, attempts, *, solved=True, mode="daily", duration_ms=None, answer="crane"):
+    """Insert a finished game for a player, as an earlier Solo hole or a Daily hole without its date link."""
+    points = attempts - 4 if solved else 3
+    with get_connection() as connection, connection.cursor() as cursor:
+        cursor.execute(
+            """
+            INSERT INTO dbo.games (player_id, answer, mode, status, attempts, points, completed_at, duration_ms)
+            OUTPUT inserted.id
+            VALUES (?, ?, ?, ?, ?, ?, SYSUTCDATETIME(), ?)
+            """,
+            (player_id, answer, mode, "solved" if solved else "unsolved", attempts, points, duration_ms),
+        )
+        return str(cursor.fetchone()[0])
+
+
+def player_id_of(client):
+    return client.get("/auth/me").json()["user"]["id"]
+
+
 def scalar(sql, *params):
     with get_connection() as connection, connection.cursor() as cursor:
         cursor.execute(sql, params)
@@ -69,6 +88,7 @@ class AccountTestCase(unittest.TestCase):
             for player_id in player_ids:
                 cursor.execute("DELETE FROM dbo.leagues WHERE created_by = ?", (player_id,))
             for player_id in player_ids:
+                cursor.execute("DELETE FROM dbo.daily_games WHERE player_id = ?", (player_id,))
                 cursor.execute("DELETE FROM dbo.league_members WHERE player_id = ?", (player_id,))
                 cursor.execute("DELETE FROM dbo.players WHERE id = ?", (player_id,))
 

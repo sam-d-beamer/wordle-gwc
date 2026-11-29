@@ -1,6 +1,6 @@
 export const PLAY_MODES = [
   { id: 'practice', label: 'Practice' },
-  { id: 'solo', label: 'Solo' },
+  { id: 'daily', label: 'Daily' },
   { id: 'leagues', label: 'Leagues' },
 ]
 
@@ -9,7 +9,10 @@ export const NAV_COLLAPSED_KEY = 'wordle-gwc:nav-collapsed'
 const DEFAULT_MODE = 'practice'
 const PAGES = ['home', 'play', 'profile', 'leaderboards']
 
+// Solo was replaced by Daily, so old Solo links and remembered choices open Daily.
+const RENAMED_MODES = { solo: 'daily' }
 const isMode = (value) => PLAY_MODES.some(({ id }) => id === value)
+const currentMode = (value) => RENAMED_MODES[value] ?? value
 
 export function readNavCollapsed(storage = globalThis.localStorage) {
   try {
@@ -29,7 +32,7 @@ export function rememberNavCollapsed(collapsed, storage = globalThis.localStorag
 
 export function readRememberedMode(storage = globalThis.localStorage) {
   try {
-    const mode = storage?.getItem(PLAY_MODE_KEY)
+    const mode = currentMode(storage?.getItem(PLAY_MODE_KEY))
     return isMode(mode) ? mode : DEFAULT_MODE
   } catch {
     return DEFAULT_MODE
@@ -48,13 +51,14 @@ export function rememberMode(mode, storage = globalThis.localStorage) {
 // and the old "#practice" and "#leagues" links still work.
 export function parseRoute(hash, rememberedMode = DEFAULT_MODE) {
   const [first, second] = hash.replace(/^#/, '').split('/')
-  const fallbackMode = isMode(rememberedMode) ? rememberedMode : DEFAULT_MODE
+  const remembered = currentMode(rememberedMode)
+  const fallbackMode = isMode(remembered) ? remembered : DEFAULT_MODE
 
   if (first === 'practice' || first === 'leagues') {
     return { page: 'play', mode: first, canonicalHash: `play/${first}` }
   }
   if (first === 'play') {
-    const mode = isMode(second) ? second : fallbackMode
+    const mode = isMode(currentMode(second)) ? currentMode(second) : fallbackMode
     return { page: 'play', mode, canonicalHash: `play/${mode}` }
   }
   const page = PAGES.includes(first) ? first : 'home'

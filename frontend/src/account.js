@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/+$/, '')
 export const googleLoginUrl = apiBaseUrl ? `${apiBaseUrl}/auth/google/login` : null
+export const apiConfigured = Boolean(apiBaseUrl)
 
 export function accountRequest(path, options) {
   return fetch(`${apiBaseUrl}${path}`, {

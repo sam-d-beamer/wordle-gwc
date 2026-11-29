@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { getGameKey, getKeyboardFeedback } from '../src/keyboard.js'
-import { createHole, getHolePoints, MAX_GUESSES, nextHole, playKey, practiceSaveBody, scoreGuess } from '../src/practice.js'
+import {
+  createHole, getHolePoints, holeDuration, MAX_GUESSES, nextHole, playKey, practiceSaveBody, scoreGuess, withWord,
+} from '../src/practice.js'
 
 const allowedWords = new Set(
   readFileSync(new URL('../src/practice-words.txt', import.meta.url), 'utf8').trim().split(/\r?\n/),
@@ -84,5 +86,33 @@ test('each hole gets its own id and a finished hole becomes the save body the AP
   assert.match(hole.id, /^[0-9a-f-]{36}$/)
   assert.notEqual(nextHole(hole.answer).id, hole.id)
   assert.equal(hole.status, 'solved')
-  assert.deepEqual(practiceSaveBody(hole), { client_ref: hole.id, answer: 'apple', guesses: ['paper', 'apple'] })
+  assert.deepEqual(practiceSaveBody(hole), {
+    client_ref: hole.id, answer: 'apple', guesses: ['paper', 'apple'], duration_ms: holeDuration(hole),
+  })
+})
+
+test('the clock runs from the board appearing to the last guess', () => {
+  let hole = createHole('apple', { startedAt: 1000 })
+  hole = playKey(playKey(hole, 'a'), 'p', allowedWords)
+  for (const key of ['p', 'l', 'e']) hole = playKey(hole, key, allowedWords)
+  hole = playKey(hole, 'Enter', allowedWords, 61500)
+
+  assert.equal(hole.status, 'solved')
+  assert.equal(holeDuration(hole), 60500)
+  assert.equal(practiceSaveBody(hole).duration_ms, 60500)
+  assert.equal(holeDuration(createHole('apple')), null)
+  assert.equal(practiceSaveBody({ ...hole, finishedAt: hole.startedAt + 2 * 24 * 3600 * 1000 }).duration_ms, null)
+})
+
+test('a past NYT word replaces the fallback word only before the first guess', () => {
+  const word = { answer: 'xylyl', date: '2024-03-03' }
+  const fresh = withWord(createHole('apple', { startedAt: 0 }), word, 500)
+  const started = press(createHole('apple'), 'p', 'a', 'p', 'e', 'r', 'Enter')
+
+  assert.deepEqual([fresh.answer, fresh.date, fresh.startedAt], ['xylyl', '2024-03-03', 500])
+  assert.equal(withWord(started, word), started)
+  assert.equal(nextHole('apple', word).answer, 'xylyl')
+  assert.notEqual(nextHole('apple').answer, 'apple')
+  // The answer is always a valid guess, even when it's outside the Practice dictionary.
+  assert.equal(press(fresh, 'x', 'y', 'l', 'y', 'l', 'Enter').status, 'solved')
 })

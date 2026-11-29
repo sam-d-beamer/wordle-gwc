@@ -16,7 +16,7 @@ import league_scoring as scoring
 import league_standings as standings_rules
 from auth import database_unavailable, no_store, require_player, require_same_origin
 from database import DatabaseConfigurationError, get_connection
-from games import FEEDBACK_NAMES, RECENT_ANSWERS_TO_AVOID
+from games import ELAPSED_MS, FEEDBACK_NAMES, RECENT_ANSWERS_TO_AVOID
 from leagues import error, membership
 from wordle import MAX_GUESSES, choose_answer, is_valid_guess, score_guess
 
@@ -408,9 +408,9 @@ def submit_guess(league_id: UUID, number: int, body: GuessBody, request: Request
             )
             if finished:
                 cursor.execute(
-                    """
+                    f"""
                     UPDATE dbo.games
-                    SET attempts = ?, status = ?, points = ?, completed_at = SYSUTCDATETIME()
+                    SET attempts = ?, status = ?, points = ?, completed_at = SYSUTCDATETIME(), duration_ms = {ELAPSED_MS}
                     WHERE id = ?
                     """,
                     (attempts, "solved" if solved else "unsolved", scoring.golf_points(attempts, solved=solved), game_id),

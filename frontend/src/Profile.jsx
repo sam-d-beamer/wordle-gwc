@@ -1,11 +1,29 @@
 import { useEffect, useState } from 'react'
 import { accountRequest, googleLoginUrl } from './account.js'
-import { formatPoints } from './play.js'
+import { formatDuration, formatPoints } from './play.js'
 
 const dateFormat = new Intl.DateTimeFormat('en-AU', { dateStyle: 'long', timeZone: 'Australia/Sydney' })
-const shortDateFormat = new Intl.DateTimeFormat('en-AU', { dateStyle: 'medium', timeZone: 'Australia/Sydney' })
+const shortDateFormat = new Intl.DateTimeFormat('en-AU', { day: 'numeric', month: 'short', timeZone: 'Australia/Sydney' })
 
-const modeLabels = { solo: 'Solo', practice: 'Practice', league: 'League' }
+const modeLabels = { daily: 'Daily', solo: 'Solo', practice: 'Practice', league: 'League' }
+
+function Accolades({ items }) {
+  if (!items?.length) return null
+  return (
+    <>
+      <h3>Accolades</h3>
+      <ul className="accolades">
+        {items.map((item) => (
+          <li key={item.key}>
+            <span className="accolade-label">{item.label}{item.record && <span className="badge">★ Record</span>}</span>
+            <strong>{formatDuration(item.duration_ms)}</strong>
+            <span className="accolade-detail">{item.answer.toUpperCase()} · {modeLabels[item.mode] ?? item.mode}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
 
 function Summary({ label, stats }) {
   if (!stats || stats.holes_played === 0) return null
@@ -22,21 +40,24 @@ function Summary({ label, stats }) {
   )
 }
 
-function Results({ stats, practiceStats, holes }) {
+function Results({ soloStats, dailyStats, practiceStats, accolades, holes }) {
   if (holes.length === 0) {
-    return <p>No saved holes yet. <a href="#play/solo">Play a hole</a> to start your scorecard.</p>
+    return <p>No saved holes yet. <a href="#play/daily">Play today’s word</a> to start your scorecard.</p>
   }
 
   return (
     <>
-      <Summary label="Solo" stats={stats} />
+      <Accolades items={accolades} />
+      <Summary label="Daily" stats={dailyStats} />
+      <Summary label="Solo (earlier holes)" stats={soloStats} />
       <Summary label="Practice" stats={practiceStats} />
       <h3>Recent holes</h3>
+      <div className="table-scroll">
       <table className="results-table">
         <thead>
           <tr>
             <th scope="col">Date</th><th scope="col">Mode</th><th scope="col">Word</th>
-            <th scope="col">Guesses</th><th scope="col">Points</th>
+            <th scope="col">Guesses</th><th scope="col">Time</th><th scope="col">Points</th>
           </tr>
         </thead>
         <tbody>
@@ -46,11 +67,13 @@ function Results({ stats, practiceStats, holes }) {
               <td>{modeLabels[hole.mode] ?? hole.mode}</td>
               <td>{hole.answer.toUpperCase()}</td>
               <td>{hole.status === 'solved' ? hole.attempts : 'X'}</td>
+              <td>{formatDuration(hole.duration_ms)}</td>
               <td>{formatPoints(hole.points)}</td>
             </tr>
           ))}
         </tbody>
       </table>
+      </div>
     </>
   )
 }
@@ -81,7 +104,7 @@ function PlayerDetails({ user, onSessionExpired }) {
         }
         const date = profile.user.joined_at && new Date(profile.user.joined_at)
         setJoinedAt(date && !Number.isNaN(date.getTime()) ? date : null)
-        setResults({ stats: profile.stats, practiceStats: profile.practice_stats, holes: profile.recent_holes ?? [] })
+        setResults({ soloStats: profile.solo_stats, dailyStats: profile.daily_stats, practiceStats: profile.practice_stats, accolades: profile.accolades ?? [], holes: profile.recent_holes ?? [] })
         setStatus('ready')
       } catch {
         if (!controller.signal.aborted) setStatus('error')
@@ -97,7 +120,7 @@ function PlayerDetails({ user, onSessionExpired }) {
       <h2>{user.display_name}</h2>
       {joinedAt && <p>Member since <time dateTime={joinedAt.toISOString()}>{dateFormat.format(joinedAt)}</time></p>}
       {status === 'loading' && <p role="status">Loading profile details…</p>}
-      {status === 'ready' && results?.stats && <Results {...results} />}
+      {status === 'ready' && results && <Results {...results} />}
       {status === 'error' && (
         <>
           <p role="alert">Could not load your profile details.</p>

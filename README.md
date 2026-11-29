@@ -18,24 +18,48 @@ npm run dev
 
 Open the local URL printed by Vite. Run `npm test` for the Practice rules tests and `npm run build` to produce the static site in `frontend/dist`.
 
-Practice always plays in the browser, so it works for guests and never waits for the API. Guest holes aren't saved. When a signed-in player finishes a Practice hole, the browser sends its answer and guesses to `POST /games/practice` in the background. FastAPI re-checks every word, re-scores the hole, and saves it as a Practice game. An id made by the browser for each hole means a retried save returns the first one instead of saving twice. The browser knew the answer, so Practice totals are shown apart from Solo in Profile.
+Practice plays a random word from a past NYT Wordle puzzle, fetched from `GET /practice/word`. That endpoint never returns today's word or a future one, so it can't reveal Daily. Practice starts at once on a word from its built-in list. If a past NYT word arrives before the first guess, it takes that word's place, and the next word is fetched ahead of time. If the API is asleep or unreachable, Practice keeps using the built-in list.
+
+Practice always plays in the browser, so it works for guests and never waits for the API. Guest holes aren't saved. When a signed-in player finishes a Practice hole, the browser sends its answer and guesses to `POST /games/practice` in the background. FastAPI re-checks every word, re-scores the hole, and saves it as a Practice game. An id made by the browser for each hole means a retried save returns the first one instead of saving twice. The browser knew the answer, so Practice totals are shown apart from Daily in Profile.
 
 Practice validates guesses against the five-letter entries from [ENABLE1](https://github.com/dolph/dictionary/blob/233d25a56b9ac8bef906916ccf091a976995cce0/enable1.txt), the public-domain word list compiled by M. Leo Cooper and Alan Beale. The Practice answers come from a small curated pool.
 
-## Play saved holes
+## Daily
 
-Signed-in players can open **Play** to play a hole that is saved to their Profile. FastAPI picks the word from a curated pool in `backend/data/answers.txt`, keeps the answer on the server until the hole ends, validates each guess against `backend/data/allowed_words.txt` (the same ENABLE1 list Practice uses), scores it, and records the result. Points follow the golf scale: guesses minus four when solved, and +3 when unsolved. A player has one unfinished hole at a time, so a refresh or a new device resumes it. Each guess carries the number the client expects, so a retried request is rejected instead of counted twice. Profile shows the player's totals and most recent holes, and no player can read another player's holes.
+Signed-in players can open **Play → Daily** to play the day's NYT Wordle word once, scored by the server. The day turns over at midnight Sydney time. The API fetches the word from `https://www.nytimes.com/svc/wordle/v2/<date>.json` the first time anyone needs it that day. It stores the word in `daily_puzzles` and never changes it afterwards. That endpoint is unofficial and undocumented, so if it fails Daily shows "today's word isn't available yet" rather than using a different word. The answer stays on the server until the hole is finished. A refresh or another device resumes the same hole, and once a new day starts the old hole can't be continued.
 
 | Endpoint | Purpose |
 | --- | --- |
-| `GET /games/current` | The unfinished hole, or `null` |
-| `POST /games` | Start a hole, or return the unfinished one |
-| `GET /games/{id}` | One of the player's own holes |
-| `POST /games/{id}/guesses` | Submit `{"word", "guess_number"}`; returns the updated hole |
-| `POST /games/practice` | Save a finished signed-in Practice hole `{"client_ref", "answer", "guesses"}` |
-| `GET /profile` | Profile, Solo and Practice totals, and recent holes from every mode |
+| `GET /daily` | Today's date and your Daily hole, or `null` (503 if the word isn't available) |
+| `POST /daily` | Start or resume today's hole |
+| `POST /daily/{date}/guesses` | Submit `{"word", "guess_number"}` for today's hole |
+| `GET /practice/word` | A random past NYT word for Practice (no sign-in needed) |
 
-Every saved game, whether Practice, Solo or League, is a row in `dbo.games` with a `mode`, and every guess is in `dbo.game_guesses`. The `/games/{id}` endpoints only play Solo holes. League games are played through their league.
+## Leaderboards
+
+Signed-in players can open **Leaderboards** and choose **Overall** or one of their leagues. Overall ranks every player by their Daily and League holes, plus any earlier Solo holes. It shows lifetime points, average per hole, holes played, holes solved, best hole and fastest solve, and players can sort by any column. Practice isn't counted because the browser reports its own result. Overall also lists today's Daily finishers by fewest guesses, then time, without showing the word. A league board shows only that league's holes for its current members, and only members can see it. Lower points are better.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /leaderboards/overall` | Every player's totals and today's Daily finishers |
+| `GET /leaderboards/leagues/{id}` | A league's members and their totals from that league (members only) |
+
+## Hole times
+
+Every finished hole records how long it took in `games.duration_ms`. Daily holes are timed by the server from starting the hole to the last guess. A league game is created at its first guess, so its time starts there. Practice is timed by the browser from the board appearing (or the NYT word arriving) to the last guess. A league hole the owner closes early has no time. Times show at the end of a hole and in Profile.
+
+Profile shows speed **accolades**: each player's fastest hole in one, eagle, birdie and par from Daily, League and earlier Solo holes. A ★ Record badge marks a time that no player has beaten for that score. Practice times aren't counted because the browser measures them.
+
+## Saved games
+
+Every saved game is a row in `dbo.games` with a `mode` (`practice`, `daily` or `league`), and every guess is in `dbo.game_guesses`. Daily and League holes are scored by the server: it keeps the answer until the hole ends, validates each guess against ENABLE1 (`backend/data/allowed_words.txt`, the same list Practice uses), and records the result. Each guess carries the number the client expects, so a retried request is rejected instead of counted twice. Points follow the golf scale: guesses minus four when solved, and +3 when unsolved. No player can read another player's games.
+
+There used to be a **Solo** mode with unlimited server-picked words. Daily replaced it, and a one-member league covers playing alone. Earlier Solo holes stay saved as `solo` games. They still show in Profile and count on the leaderboards and for accolades, and old `#play/solo` links open Daily.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /games/practice` | Save a finished signed-in Practice hole `{"client_ref", "answer", "guesses", "duration_ms"}` |
+| `GET /profile` | Profile, Daily, Practice and earlier Solo totals, accolades, and recent holes from every mode |
 
 ## Leagues
 
@@ -145,4 +169,4 @@ FROM dbo.schema_migrations
 ORDER BY version;
 ```
 
-`001_player_accounts` creates players, provider identities, sessions, and pending OAuth login requests. `002_saved_holes` creates `games` and `game_guesses` for saved solo holes; a filtered unique index allows each player one unfinished hole, and check constraints keep points consistent with the result. `003_leagues` creates `leagues` and `league_members`, with a unique join code per league and a filtered unique index that allows exactly one owner per league. `004_league_holes` creates `league_holes`, `league_hole_entries`, `league_hole_guesses` and `league_hole_adjudications`; a filtered unique index allows one open hole per league, and check constraints keep results and Skins outcomes consistent. `005_unified_games` moves every saved game into `games`. It adds a `mode` column (`practice`, `solo` or `league`) and a `client_ref` for Practice saves. It moves each league entry's result into a League game and its guesses into `game_guesses`, keeping their timestamps. It then drops `league_hole_guesses` and reduces `league_hole_entries` to `(hole_id, player_id, game_id)`, with `game_id` unique and referencing `games`. The one-unfinished-hole rule now applies to Solo games only, and only League games can be did-not-finish. **Release 005 together with the API version that expects it.** Earlier API versions read the dropped league columns, and this version needs the new ones. Dates are stored in UTC. Session, state, and browser-token hashes use the 32 raw bytes of SHA-256.
+`001_player_accounts` creates players, provider identities, sessions, and pending OAuth login requests. `002_saved_holes` creates `games` and `game_guesses` for saved solo holes; a filtered unique index allows each player one unfinished hole, and check constraints keep points consistent with the result. `003_leagues` creates `leagues` and `league_members`, with a unique join code per league and a filtered unique index that allows exactly one owner per league. `004_league_holes` creates `league_holes`, `league_hole_entries`, `league_hole_guesses` and `league_hole_adjudications`; a filtered unique index allows one open hole per league, and check constraints keep results and Skins outcomes consistent. `005_unified_games` moves every saved game into `games`. It adds a `mode` column (`practice`, `solo` or `league`) and a `client_ref` for Practice saves. It moves each league entry's result into a League game and its guesses into `game_guesses`, keeping their timestamps. It then drops `league_hole_guesses` and reduces `league_hole_entries` to `(hole_id, player_id, game_id)`, with `game_id` unique and referencing `games`. The one-unfinished-hole rule now applies to Solo games only, and only League games can be did-not-finish. `006_daily_puzzles` adds `daily_puzzles` (one stored word per date) and `daily_games`, which links each player's Daily game to its date, one per player per day. `007_hole_times` adds `games.duration_ms` and fills it in for finished server-scored games from their saved start and finish times. **Release 005 together with the API version that expects it.** Earlier API versions read the dropped league columns, and this version needs the new ones. Dates are stored in UTC. Session, state, and browser-token hashes use the 32 raw bytes of SHA-256.

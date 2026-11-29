@@ -1,4 +1,4 @@
-"""Wordle rules shared by the solo game and, later, league play. No database or HTTP code lives here."""
+"""Wordle rules shared by Daily, Practice and league play. No database or HTTP code lives here."""
 
 import random
 import re
