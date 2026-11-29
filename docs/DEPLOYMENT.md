@@ -119,13 +119,12 @@ WHERE name = N'wordle-gwc-api';
 
 If it returns zero rows when run as the Entra admin, create the database user as shown above and retry `/ready`. Changes to the database user take effect without deploying a new app revision.
 
-## Cold starts and the free SQL allowance
+## Cold starts and the database tier
 
-The Container App scales to zero, and the free Azure SQL database pauses 60 minutes after its last request. Resuming it takes tens of seconds. The frontend wakes both before steps that need them: **Sign in** polls `/ready` and shows "Waking up the server…" before redirecting to Google, and loading messages explain a slow first load after four seconds. The API image is built on `python:3.13-slim-bookworm` (about 300 MB instead of 1.6 GB) so a new replica pulls and starts faster.
+The Container App scales to zero, so the first request after a quiet spell waits for a replica to start, usually a few seconds. Azure SQL is on the **Basic (5 DTU)** tier (about US$5/month, 2 GB max, locally redundant backups with 7 days of point-in-time restore). It's always on, so there's no database wake-up. The frontend still wakes the API before steps that need it: **Sign in** polls `/ready` and shows "Waking up the server…" before redirecting to Google, and loading messages explain a slow first load after four seconds. The API image is built on `python:3.13-slim-bookworm` (about 300 MB instead of 1.6 GB) so a new replica pulls and starts faster.
 
-The free database allows 100,000 vCore-seconds a month. It bills at least 0.5 vCore while awake, so each wake-up costs at least 1,800 vCore-seconds (an hour at 0.5 vCore). With `freeLimitExhaustionBehavior` set to `AutoPause`, the database pauses until the next month once the allowance runs out. Don't keep it awake artificially. Check usage with:
+The database moved from the free serverless offer to Basic because the free offer paused after an hour idle, and resuming took up to a minute. Its monthly allowance would also have paused the database until the next month once used up. To check the tier:
 
 ```powershell
-$db = az sql db show -g wordle-gwc -s wordle-gwc -n wordle-gwc --query id -o tsv
-az monitor metrics list --resource $db --metric free_amount_remaining --interval P1D --aggregation Minimum -o table
+az sql db show -g wordle-gwc -s wordle-gwc -n wordle-gwc --query "{sku:currentSku.name, maxSizeBytes:maxSizeBytes, status:status}"
 ```

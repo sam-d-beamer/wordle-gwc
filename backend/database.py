@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
-# Use short-lived connections so future Azure SQL deployments can auto-pause.
+# Short-lived connections: the API scales to zero and holds no state between requests.
 mssql_python.pooling(enabled=False)
 
 

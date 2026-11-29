@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { apiBaseUrl, googleLoginUrl } from './account.js'
 import { isPlainClick, WAKE_NOTE_DELAY_MS, wakeApi } from './wake.js'
 
-const WAKE_NOTE = 'Waking up the server. The first visit in a while can take up to a minute.'
+const WAKE_NOTE = 'Waking up the server. The first visit in a while takes a little longer.'
 
 // A loading message that explains a slow first load instead of leaving the player guessing.
 export function Loading({ children }) {
@@ -47,7 +47,7 @@ export function SignInLink({ className, children, compact = false }) {
         {label}
       </a>
       {!compact && state === 'waking' && (
-        <p className="wake-note" role="status">The first sign-in in a while can take up to a minute.</p>
+        <p className="wake-note" role="status">The first sign-in in a while takes a little longer.</p>
       )}
       {!compact && state === 'failed' && (
         <p className="wake-note" role="alert">The server is taking too long to wake up. Try again in a moment.</p>
