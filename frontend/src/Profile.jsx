@@ -40,16 +40,16 @@ function Summary({ label, stats }) {
   )
 }
 
-function Results({ stats, dailyStats, practiceStats, accolades, holes }) {
+function Results({ soloStats, dailyStats, practiceStats, accolades, holes }) {
   if (holes.length === 0) {
-    return <p>No saved holes yet. <a href="#play/solo">Play a hole</a> to start your scorecard.</p>
+    return <p>No saved holes yet. <a href="#play/daily">Play today’s word</a> to start your scorecard.</p>
   }
 
   return (
     <>
       <Accolades items={accolades} />
       <Summary label="Daily" stats={dailyStats} />
-      <Summary label="Solo" stats={stats} />
+      <Summary label="Solo (earlier holes)" stats={soloStats} />
       <Summary label="Practice" stats={practiceStats} />
       <h3>Recent holes</h3>
       <div className="table-scroll">
@@ -104,7 +104,7 @@ function PlayerDetails({ user, onSessionExpired }) {
         }
         const date = profile.user.joined_at && new Date(profile.user.joined_at)
         setJoinedAt(date && !Number.isNaN(date.getTime()) ? date : null)
-        setResults({ stats: profile.stats, dailyStats: profile.daily_stats, practiceStats: profile.practice_stats, accolades: profile.accolades ?? [], holes: profile.recent_holes ?? [] })
+        setResults({ soloStats: profile.solo_stats, dailyStats: profile.daily_stats, practiceStats: profile.practice_stats, accolades: profile.accolades ?? [], holes: profile.recent_holes ?? [] })
         setStatus('ready')
       } catch {
         if (!controller.signal.aborted) setStatus('error')
@@ -120,7 +120,7 @@ function PlayerDetails({ user, onSessionExpired }) {
       <h2>{user.display_name}</h2>
       {joinedAt && <p>Member since <time dateTime={joinedAt.toISOString()}>{dateFormat.format(joinedAt)}</time></p>}
       {status === 'loading' && <p role="status">Loading profile details…</p>}
-      {status === 'ready' && results?.stats && <Results {...results} />}
+      {status === 'ready' && results && <Results {...results} />}
       {status === 'error' && (
         <>
           <p role="alert">Could not load your profile details.</p>

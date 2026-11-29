@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from database import get_connection
 from leaderboards import player_row, ranked
-from support import APP_ORIGIN, AccountTestCase
+from support import APP_ORIGIN, AccountTestCase, player_id_of, seed_game
 
 ORIGIN = {"Origin": APP_ORIGIN}
 DAY = date(1991, 1, 1)
@@ -14,7 +14,7 @@ class LeaderboardTests(AccountTestCase):
     def setUp(self):
         super().setUp()
         self.addCleanup(self.delete_test_puzzle)
-        for target, value in (("daily.today", DAY), ("games.choose_answer", "crane"), ("league_play.choose_answer", "crane")):
+        for target, value in (("daily.today", DAY), ("league_play.choose_answer", "crane")):
             patcher = patch(target, return_value=value)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -31,11 +31,6 @@ class LeaderboardTests(AccountTestCase):
                 cursor.execute("DELETE FROM dbo.games WHERE id = ?", (game_id,))
             cursor.execute("DELETE FROM dbo.daily_puzzles WHERE puzzle_date = ?", (DAY,))
 
-    def solo(self, client, words):
-        game = client.post("/games", headers=ORIGIN).json()["game"]
-        for number, word in enumerate(words, start=1):
-            client.post(f"/games/{game['id']}/guesses", json={"word": word, "guess_number": number}, headers=ORIGIN)
-
     def daily(self, client, words):
         client.post("/daily", headers=ORIGIN)
         for number, word in enumerate(words, start=1):
@@ -51,18 +46,18 @@ class LeaderboardTests(AccountTestCase):
     def test_overall_counts_server_scored_holes_and_ranks_lowest_points_first(self):
         ada = self.new_player_client("Ada")
         bob = self.new_player_client("Bob")
-        self.solo(ada, ["about", "crane"])                                          # -2
+        seed_game(player_id_of(ada), 2, mode="solo", duration_ms=8000)              # -2, an earlier Solo hole
         self.daily(ada, ["about", "above", "actor", "adapt", "admit", "adopt"])     # +3
         ada.post("/games/practice", json={"client_ref": "c0ffee00-0000-0000-0000-000000000001", "answer": "apple",
                                           "guesses": ["apple"]}, headers=ORIGIN)     # not counted
-        self.solo(bob, ["about", "above", "crane"])                                 # -1
+        seed_game(player_id_of(bob), 3, mode="solo")                                # -1
 
         board = ada.get("/leaderboards/overall").json()
         mine = self.mine(board, ada)
         theirs = self.mine(board, bob)
 
         self.assertEqual((mine["holes"], mine["solved"], mine["points"], mine["average"], mine["best_points"]), (2, 1, 1, 0.5, -2))
-        self.assertGreaterEqual(mine["fastest_solve_ms"], 0)
+        self.assertEqual(mine["fastest_solve_ms"], 8000)
         self.assertTrue(mine["is_you"])
         self.assertFalse(theirs["is_you"])
         order = [row["player_id"] for row in board["players"]]
@@ -94,7 +89,7 @@ class LeaderboardTests(AccountTestCase):
         owner.post(f"{base}/holes/1/common-word", json={"word": "about"}, headers=ORIGIN)
         for number, word in enumerate(["about", "crane"], start=1):
             owner.post(f"{base}/holes/1/guesses", json={"word": word, "guess_number": number}, headers=ORIGIN)
-        self.solo(member, ["crane"])                                                # solo: not in the league board
+        seed_game(player_id_of(member), 1)                                          # not a league hole
 
         board = member.get(f"/leaderboards/leagues/{league['id']}").json()
 

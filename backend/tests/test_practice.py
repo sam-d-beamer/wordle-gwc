@@ -1,13 +1,12 @@
 import copy
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from unittest.mock import patch
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
 from main import app
-from support import APP_ORIGIN, AccountTestCase, scalar
+from support import APP_ORIGIN, AccountTestCase, player_id_of, scalar, seed_game
 
 ORIGIN = {"Origin": APP_ORIGIN}
 MISSES = ["about", "above", "actor", "adapt", "admit", "adopt"]
@@ -82,21 +81,24 @@ class PracticeTests(AccountTestCase):
         self.assertEqual(statuses, [200, 200, 200, 201])
         self.assertEqual(self.client.get("/profile").json()["practice_stats"]["holes_played"], 1)
 
-    def test_profile_keeps_practice_apart_from_solo(self):
+    def test_profile_keeps_practice_apart_from_daily_and_earlier_solo(self):
         self.sign_in(self.new_subject())
-        with patch("games.choose_answer", return_value="crane"):
-            solo = self.client.post("/games", headers=ORIGIN).json()["game"]
-        self.client.post(f"/games/{solo['id']}/guesses", json={"word": "crane", "guess_number": 1}, headers=ORIGIN)
-        practice = self.save(["paper", "apple"]).json()["game"]
+        me = player_id_of(self.client)
+        seed_game(me, 1, mode="solo")
+        seed_game(me, 3)
+        self.save(["paper", "apple"])
 
         profile = self.client.get("/profile").json()
 
-        self.assertEqual((profile["stats"]["holes_played"], profile["stats"]["total_points"]), (1, -3))
+        self.assertEqual((profile["solo_stats"]["holes_played"], profile["solo_stats"]["total_points"]), (1, -3))
+        self.assertEqual((profile["daily_stats"]["holes_played"], profile["daily_stats"]["total_points"]), (1, -1))
         self.assertEqual((profile["practice_stats"]["holes_played"], profile["practice_stats"]["total_points"]), (1, -2))
-        self.assertEqual({hole["mode"] for hole in profile["recent_holes"]}, {"solo", "practice"})
-        # A Practice game is never playable or readable through the Solo endpoints.
-        self.assertEqual(self.client.get(f"/games/{practice['id']}").status_code, 404)
-        self.assertIsNone(self.client.get("/games/current").json()["game"])
+        self.assertEqual({hole["mode"] for hole in profile["recent_holes"]}, {"solo", "daily", "practice"})
+
+    def test_solo_can_no_longer_be_played(self):
+        self.sign_in(self.new_subject())
+        self.assertEqual(self.client.post("/games", headers=ORIGIN).status_code, 404)
+        self.assertEqual(self.client.get("/games/current").status_code, 404)
 
     def test_players_cannot_reuse_or_see_each_others_practice(self):
         owner = self.new_player_client("Owner")

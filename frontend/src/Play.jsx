@@ -7,12 +7,12 @@ import { MAX_GUESSES, WORD_LENGTH } from './practice.js'
 
 const jsonHeaders = { 'Content-Type': 'application/json' }
 
-export default function Play({ account, source = 'solo' }) {
+export default function Play({ account, source = 'daily' }) {
   const config = PLAY_SOURCES[source]
   const { user, expireSession } = account
   const userId = user?.id
   const [hole, setHole] = useState(null)
-  // Daily holes belong to a date; Solo responses have none.
+  // Daily holes belong to a date.
   const [date, setDate] = useState(null)
   const [draft, setDraft] = useState('')
   const [message, setMessage] = useState('')

@@ -128,7 +128,7 @@ export default function App() {
           <Practice active={practicing} account={account} />
         </div>
         {route.page === 'home' && <Home />}
-        {route.page === 'play' && (route.mode === 'solo' || route.mode === 'daily') && (
+        {route.page === 'play' && route.mode === 'daily' && (
           <Play key={`${route.mode}/${account.user?.id ?? 'guest'}`} account={account} source={route.mode} />
         )}
         {route.page === 'play' && route.mode === 'leagues' && (

@@ -108,7 +108,7 @@ class DailyTests(AccountTestCase):
         self.assertEqual(self.guess("crane", 3).status_code, 409)
         profile = self.client.get("/profile").json()
         self.assertEqual((profile["daily_stats"]["holes_played"], profile["daily_stats"]["total_points"]), (1, -2))
-        self.assertEqual(profile["stats"]["holes_played"], 0)
+        self.assertEqual(profile["solo_stats"]["holes_played"], 0)
         self.assertEqual(profile["recent_holes"][0]["mode"], "daily")
 
     def test_the_answer_is_always_a_valid_guess_even_outside_the_word_list(self):
@@ -131,15 +131,72 @@ class DailyTests(AccountTestCase):
         self.assertNotEqual(today["game"]["id"], yesterday["id"])
         self.assertEqual(self.fetch.call_count, 2)
 
-    def test_players_cannot_play_each_others_daily_hole_or_reach_it_through_solo(self):
+    def test_players_cannot_play_each_others_daily_hole(self):
         owner = self.new_player_client("Owner")
         other = self.new_player_client("Other")
         game = self.start(owner).json()["game"]
 
         self.assertEqual(self.guess("about", 1, client=other).status_code, 404)
-        self.assertEqual(owner.get(f"/games/{game['id']}").status_code, 404)
         self.assertIsNone(other.get("/daily").json()["game"])
 
+
+    def test_guesses_are_scored_by_the_server_including_repeated_letters(self):
+        self.fetch.return_value = ("apple", None)
+        self.sign_in(self.new_subject())
+        self.start()
+
+        game = self.guess("paper", 1).json()["game"]
+
+        self.assertEqual(game["guesses"][0]["feedback"], ["present", "present", "correct", "present", "absent"])
+
+    def test_six_misses_end_the_hole_unsolved_for_three_points(self):
+        self.sign_in(self.new_subject())
+        self.start()
+
+        for number, word in enumerate(["about", "above", "actor", "adapt", "admit", "adopt"], start=1):
+            game = self.guess(word, number).json()["game"]
+
+        self.assertEqual((game["status"], game["points"], game["answer"]), ("unsolved", 3, "crane"))
+
+    def test_concurrent_identical_guesses_are_applied_once(self):
+        self.sign_in(self.new_subject())
+        game = self.start().json()["game"]
+        cookies = self.client.cookies
+
+        def submit():
+            with TestClient(app, follow_redirects=False) as browser:
+                browser.cookies = copy.copy(cookies)
+                return self.guess("about", 1, client=browser).status_code
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            statuses = sorted(pool.map(lambda _: submit(), range(4)))
+
+        self.assertEqual(statuses, [200, 409, 409, 409])
+        self.assertEqual(scalar("SELECT COUNT(*) FROM dbo.game_guesses WHERE game_id = ?", game["id"]), 1)
+
+    def test_the_database_rejects_inconsistent_results_and_negative_times(self):
+        self.sign_in(self.new_subject())
+        game = self.start().json()["game"]
+
+        for sql in (
+            "UPDATE dbo.games SET status = 'solved', attempts = 3, points = 5, completed_at = SYSUTCDATETIME() WHERE id = ?",
+            "UPDATE dbo.games SET status = 'solved', attempts = 3, points = -1, completed_at = SYSUTCDATETIME(), duration_ms = -1 WHERE id = ?",
+            "UPDATE dbo.games SET status = 'dnf', points = 3, completed_at = SYSUTCDATETIME() WHERE id = ?",
+        ):
+            with self.subTest(sql=sql), self.assertRaises(Exception):
+                with get_connection() as connection, connection.cursor() as cursor:
+                    cursor.execute(sql, (game["id"],))
+
+    def test_a_start_time_that_rounded_past_the_finish_records_zero_instead_of_failing(self):
+        self.sign_in(self.new_subject())
+        game = self.start().json()["game"]
+        with get_connection() as connection, connection.cursor() as cursor:
+            cursor.execute("UPDATE dbo.games SET started_at = DATEADD(second, 5, SYSUTCDATETIME()) WHERE id = ?", (game["id"],))
+
+        solved = self.guess("crane", 1)
+
+        self.assertEqual(solved.status_code, 200, solved.text)
+        self.assertEqual(solved.json()["game"]["duration_ms"], 0)
 
     def test_daily_holes_record_how_long_they_took(self):
         self.sign_in(self.new_subject())

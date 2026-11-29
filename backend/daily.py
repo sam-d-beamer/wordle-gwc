@@ -96,7 +96,7 @@ def find_daily_game(cursor, day, player_id, *, lock=False):
 
 
 def daily_view(cursor, day, game):
-    view = game_view(game, load_guesses(cursor, game[0]), mode="daily") if game else None
+    view = game_view(game, load_guesses(cursor, game[0]), "daily") if game else None
     return {"date": day.isoformat(), "game": view}
 
 

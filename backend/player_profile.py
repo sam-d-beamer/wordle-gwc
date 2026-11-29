@@ -79,7 +79,7 @@ def profile(request: Request, response: Response):
         with get_connection() as connection, connection.cursor() as cursor:
             player = require_player(cursor, request)
             player_id = str(player[0])
-            # Solo, Daily and Practice totals are kept apart: Practice is scored from what the browser sends.
+            # Daily, Practice and earlier Solo totals are kept apart: Practice is scored from what the browser sends.
             # League results belong to each league's standings.
             cursor.execute(
                 """
@@ -112,7 +112,7 @@ def profile(request: Request, response: Response):
 
     return {
         "user": {"id": player_id, "display_name": player[1], "joined_at": utc(player[2])},
-        "stats": stats(totals.get("solo")),
+        "solo_stats": stats(totals.get("solo")),
         "practice_stats": stats(totals.get("practice")),
         "daily_stats": stats(totals.get("daily")),
         "recent_holes": recent,

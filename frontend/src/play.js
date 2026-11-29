@@ -1,18 +1,7 @@
 import { WORD_LENGTH } from './practice.js'
 
-// Solo and Daily are both server-scored holes on the same screen; only their endpoints and wording differ.
+// Server-scored holes share one screen; each source supplies its endpoints and wording.
 export const PLAY_SOURCES = {
-  solo: {
-    title: 'Solo',
-    loadPath: '/games/current',
-    startPath: '/games',
-    refreshPath: (hole) => `/games/${hole.id}`,
-    guessPath: (hole) => `/games/${hole.id}/guesses`,
-    intro: 'Play a hole that is saved to your Profile. The server picks the word and scores every guess.',
-    startLabel: 'Start a hole',
-    playAgain: true,
-    hint: 'Four guesses is par. This hole is saved to your Profile when it ends.',
-  },
   daily: {
     title: 'Daily',
     loadPath: '/daily',

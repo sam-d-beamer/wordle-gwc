@@ -238,13 +238,7 @@ class LeaguePlayTests(AccountTestCase):
             ("league", "solved", 2, -2, "crane", 2),
             ("league", "dnf", 0, 3, "crane", 0),
         ])
-        # League games are only played through the league, never through the Solo endpoints.
-        self.assertEqual(self.guest.get(f"/games/{games[0][0]}").status_code, 404)
-        self.assertEqual(
-            self.guest.post(f"/games/{games[0][0]}/guesses", json={"word": "crane", "guess_number": 3}, headers=ORIGIN).status_code,
-            404,
-        )
-        self.assertEqual(self.guest.get("/profile").json()["stats"]["holes_played"], 0)
+        self.assertEqual(self.guest.get("/profile").json()["daily_stats"]["holes_played"], 0)
         self.assertEqual(self.guest.get("/profile").json()["recent_holes"][0]["mode"], "league")
 
     def test_the_database_allows_one_game_per_player_per_hole(self):

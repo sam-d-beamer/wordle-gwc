@@ -24,10 +24,9 @@ test('a finished hole is described from the server result', () => {
   assert.equal(describeFinishedHole({ status: 'in_progress', guesses, answer: null }), '')
 })
 
-test('solo and daily holes use their own endpoints', () => {
+test('daily holes use the daily endpoints for their date', () => {
   const hole = { id: 'abc' }
-  assert.equal(PLAY_SOURCES.solo.guessPath(hole), '/games/abc/guesses')
-  assert.equal(PLAY_SOURCES.solo.refreshPath(hole), '/games/abc')
+  assert.deepEqual(Object.keys(PLAY_SOURCES), ['daily'])
   assert.equal(PLAY_SOURCES.daily.guessPath(hole, '2026-11-29'), '/daily/2026-11-29/guesses')
   assert.equal(PLAY_SOURCES.daily.refreshPath(hole), '/daily')
   assert.equal(PLAY_SOURCES.daily.playAgain, false)

@@ -1,36 +1,22 @@
 import unittest
 from datetime import datetime
-from unittest.mock import patch
 
-from database import get_connection
 from player_profile import accolades
-from support import APP_ORIGIN, AccountTestCase
+from support import APP_ORIGIN, AccountTestCase, player_id_of, seed_game
 
 ORIGIN = {"Origin": APP_ORIGIN}
 
 
 class AccoladeTests(AccountTestCase):
-    def setUp(self):
-        super().setUp()
-        answer = patch("games.choose_answer", return_value="crane")
-        answer.start()
-        self.addCleanup(answer.stop)
-
-    def solo(self, client, words, duration_ms):
-        game = client.post("/games", headers=ORIGIN).json()["game"]
-        for number, word in enumerate(words, start=1):
-            client.post(f"/games/{game['id']}/guesses", json={"word": word, "guess_number": number}, headers=ORIGIN)
-        with get_connection() as connection, connection.cursor() as cursor:
-            cursor.execute("UPDATE dbo.games SET duration_ms = ? WHERE id = ?", (duration_ms, game["id"]))
-
     def test_profile_shows_personal_fastest_solves_and_who_holds_the_record(self):
         ada = self.new_player_client("Ada")
         bob = self.new_player_client("Bob")
-        self.solo(ada, ["about", "above", "crane"], 9000)      # birdie
-        self.solo(ada, ["about", "above", "crane"], 5000)      # faster birdie
-        self.solo(ada, ["about", "crane"], 7000)               # eagle
-        self.solo(ada, ["about", "above", "actor", "adapt", "crane"], 1000)  # bogey: no accolade
-        self.solo(bob, ["about", "above", "crane"], 0)         # the fastest birdie anyone has
+        ada_id, bob_id = player_id_of(ada), player_id_of(bob)
+        seed_game(ada_id, 3, duration_ms=9000)                  # birdie
+        seed_game(ada_id, 3, duration_ms=5000)                  # faster birdie
+        seed_game(ada_id, 2, mode="solo", duration_ms=7000)     # eagle from an earlier Solo hole
+        seed_game(ada_id, 5, duration_ms=1000)                  # bogey: no accolade
+        seed_game(bob_id, 3, duration_ms=0)                     # the fastest birdie anyone has
         ada.post("/games/practice", json={"client_ref": "c0ffee00-0000-0000-0000-0000000000aa", "answer": "apple",
                                           "guesses": ["apple"], "duration_ms": 1}, headers=ORIGIN)  # Practice: ignored
 
@@ -39,7 +25,8 @@ class AccoladeTests(AccountTestCase):
 
         self.assertEqual(set(mine), {"fastest_eagle", "fastest_birdie"})
         self.assertEqual((mine["fastest_birdie"]["duration_ms"], mine["fastest_birdie"]["record"]), (5000, False))
-        self.assertEqual((mine["fastest_birdie"]["answer"], mine["fastest_birdie"]["mode"]), ("crane", "solo"))
+        self.assertEqual((mine["fastest_birdie"]["answer"], mine["fastest_birdie"]["mode"]), ("crane", "daily"))
+        self.assertEqual(mine["fastest_eagle"]["mode"], "solo")
         self.assertEqual((theirs["fastest_birdie"]["duration_ms"], theirs["fastest_birdie"]["record"]), (0, True))
         self.assertEqual(self.new_player_client("Cat").get("/profile").json()["accolades"], [])
 
