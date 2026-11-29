@@ -7,6 +7,24 @@ const shortDateFormat = new Intl.DateTimeFormat('en-AU', { day: 'numeric', month
 
 const modeLabels = { daily: 'Daily', solo: 'Solo', practice: 'Practice', league: 'League' }
 
+function Accolades({ items }) {
+  if (!items?.length) return null
+  return (
+    <>
+      <h3>Accolades</h3>
+      <ul className="accolades">
+        {items.map((item) => (
+          <li key={item.key}>
+            <span className="accolade-label">{item.label}{item.record && <span className="badge">★ Record</span>}</span>
+            <strong>{formatDuration(item.duration_ms)}</strong>
+            <span className="accolade-detail">{item.answer.toUpperCase()} · {modeLabels[item.mode] ?? item.mode}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
 function Summary({ label, stats }) {
   if (!stats || stats.holes_played === 0) return null
   return (
@@ -22,13 +40,14 @@ function Summary({ label, stats }) {
   )
 }
 
-function Results({ stats, dailyStats, practiceStats, holes }) {
+function Results({ stats, dailyStats, practiceStats, accolades, holes }) {
   if (holes.length === 0) {
     return <p>No saved holes yet. <a href="#play/solo">Play a hole</a> to start your scorecard.</p>
   }
 
   return (
     <>
+      <Accolades items={accolades} />
       <Summary label="Daily" stats={dailyStats} />
       <Summary label="Solo" stats={stats} />
       <Summary label="Practice" stats={practiceStats} />
@@ -85,7 +104,7 @@ function PlayerDetails({ user, onSessionExpired }) {
         }
         const date = profile.user.joined_at && new Date(profile.user.joined_at)
         setJoinedAt(date && !Number.isNaN(date.getTime()) ? date : null)
-        setResults({ stats: profile.stats, dailyStats: profile.daily_stats, practiceStats: profile.practice_stats, holes: profile.recent_holes ?? [] })
+        setResults({ stats: profile.stats, dailyStats: profile.daily_stats, practiceStats: profile.practice_stats, accolades: profile.accolades ?? [], holes: profile.recent_holes ?? [] })
         setStatus('ready')
       } catch {
         if (!controller.signal.aborted) setStatus('error')

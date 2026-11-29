@@ -46,7 +46,9 @@ Signed-in players can open **Leaderboards** and choose **Overall** or one of the
 
 ## Hole times
 
-Every finished hole records how long it took in `games.duration_ms`. Daily and Solo are timed by the server from starting the hole to the last guess. A league game is created at its first guess, so its time starts there. Practice is timed by the browser from the board appearing (or the NYT word arriving) to the last guess. A league hole the owner closes early has no time. Times show at the end of a hole and in Profile, and they're the basis for speed accolades.
+Every finished hole records how long it took in `games.duration_ms`. Daily and Solo are timed by the server from starting the hole to the last guess. A league game is created at its first guess, so its time starts there. Practice is timed by the browser from the board appearing (or the NYT word arriving) to the last guess. A league hole the owner closes early has no time. Times show at the end of a hole and in Profile.
+
+Profile shows speed **accolades**: each player's fastest hole in one, eagle, birdie and par from Daily, Solo and League holes. A ★ Record badge marks a time that no player has beaten for that score. Practice times aren't counted because the browser measures them.
 
 ## Play saved holes
 

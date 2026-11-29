@@ -893,3 +893,27 @@ body:has(.nav-toggle[aria-expanded='false']) .practice {
 .today-results li.is-you {
   font-weight: 700;
 }
+
+.accolades {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.accolades li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.accolade-detail {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.accolade-label .badge {
+  margin-left: 8px;
+}
