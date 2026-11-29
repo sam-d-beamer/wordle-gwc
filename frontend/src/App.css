@@ -826,3 +826,70 @@ body:has(.nav-toggle[aria-expanded='false']) .practice {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.leaderboard-page {
+  max-width: 680px;
+}
+
+.leaderboard-page .profile-card + .profile-card {
+  margin-top: 16px;
+}
+
+.board-scope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.board-scope label {
+  font-weight: 600;
+}
+
+.board-scope select {
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.sort-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sort-button:focus-visible {
+  outline: 2px solid var(--accent-hover);
+  outline-offset: 2px;
+}
+
+.results-table tr.is-you td {
+  font-weight: 700;
+}
+
+.today-results {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.today-results li {
+  display: grid;
+  grid-template-columns: 1fr auto auto 3ch;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.today-results li.is-you {
+  font-weight: 700;
+}

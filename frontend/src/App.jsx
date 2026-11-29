@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { googleLoginUrl, useAccount } from './account.js'
 import Home from './Home.jsx'
+import Leaderboards from './Leaderboards.jsx'
 import Leagues from './Leagues.jsx'
 import Play from './Play.jsx'
 import Practice from './Practice.jsx'
@@ -21,10 +22,6 @@ const pages = [
   { id: 'profile', label: 'Profile' },
   { id: 'leaderboards', label: 'Leaderboards' },
 ]
-
-const pendingScreens = {
-  leaderboards: { label: 'Leaderboards', description: 'League standings will appear here when league play launches.' },
-}
 
 // Keeps the URL in step with the route and remembers the last Play mode.
 function applyRoute(route) {
@@ -81,7 +78,6 @@ export default function App() {
   }
 
   const playMode = PLAY_MODES.find(({ id }) => id === route.mode)
-  const pending = route.page === 'leaderboards' ? pendingScreens.leaderboards : null
   const where = route.page === 'play'
     ? `Play · ${playMode.label}`
     : pages.find(({ id }) => id === route.page).label
@@ -139,12 +135,7 @@ export default function App() {
           <Leagues key={account.user?.id ?? 'guest'} account={account} />
         )}
         {route.page === 'profile' && <Profile account={account} loginFailed={loginFailed} />}
-        {pending && (
-          <main className="pending-page">
-            <h1 tabIndex={-1}>{pending.label}</h1>
-            <p>{pending.description}</p>
-          </main>
-        )}
+        {route.page === 'leaderboards' && <Leaderboards account={account} />}
       </div>
     </>
   )

@@ -9,6 +9,7 @@ from auth import auth_router
 from daily import daily_router, practice_router
 from database import DatabaseConfigurationError, get_connection
 from games import games_router
+from leaderboards import leaderboards_router
 from leagues import leagues_router
 from league_play import league_play_router
 from player_profile import profile_router
@@ -29,6 +30,7 @@ app.include_router(auth_router)
 app.include_router(daily_router)
 app.include_router(practice_router)
 app.include_router(games_router)
+app.include_router(leaderboards_router)
 app.include_router(leagues_router)
 app.include_router(league_play_router)
 app.include_router(profile_router)

@@ -35,6 +35,15 @@ Signed-in players can open **Play → Daily** to play the day's NYT Wordle word 
 | `POST /daily/{date}/guesses` | Submit `{"word", "guess_number"}` for today's hole |
 | `GET /practice/word` | A random past NYT word for Practice (no sign-in needed) |
 
+## Leaderboards
+
+Signed-in players can open **Leaderboards** and choose **Overall** or one of their leagues. Overall ranks every player by their Daily, Solo and League holes. It shows lifetime points, average per hole, holes played, holes solved, best hole and fastest solve, and players can sort by any column. Practice isn't counted because the browser reports its own result. Overall also lists today's Daily finishers by fewest guesses, then time, without showing the word. A league board shows only that league's holes for its current members, and only members can see it. Lower points are better.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /leaderboards/overall` | Every player's totals and today's Daily finishers |
+| `GET /leaderboards/leagues/{id}` | A league's members and their totals from that league (members only) |
+
 ## Hole times
 
 Every finished hole records how long it took in `games.duration_ms`. Daily and Solo are timed by the server from starting the hole to the last guess. A league game is created at its first guess, so its time starts there. Practice is timed by the browser from the board appearing (or the NYT word arriving) to the last guess. A league hole the owner closes early has no time. Times show at the end of a hole and in Profile, and they're the basis for speed accolades.
