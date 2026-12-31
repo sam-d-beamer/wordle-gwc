@@ -28,7 +28,7 @@ class LeagueCodeTests(unittest.TestCase):
 
 class LeaguesTests(AccountTestCase):
     def create(self, client=None, name="Sunday Golf", **extra):
-        return (client or self.client).post("/leagues", json={"name": name, **extra}, headers=ORIGIN)
+        return (client or self.client).post("/leagues", json={"name": name, "word_source": "random", **extra}, headers=ORIGIN)
 
     def join(self, code, client=None):
         return (client or self.client).post("/leagues/join", json={"code": code}, headers=ORIGIN)
@@ -38,9 +38,9 @@ class LeaguesTests(AccountTestCase):
         self.assertEqual(self.create().status_code, 401)
         self.assertEqual(self.join("ABCDEFGH").status_code, 401)
         self.sign_in(self.new_subject())
-        self.assertEqual(self.client.post("/leagues", json={"name": "x"}).status_code, 403)
+        self.assertEqual(self.client.post("/leagues", json={"name": "x", "word_source": "random"}).status_code, 403)
         self.assertEqual(
-            self.client.post("/leagues", json={"name": "x"}, headers={"Origin": "https://evil.example"}).status_code, 403
+            self.client.post("/leagues", json={"name": "x", "word_source": "random"}, headers={"Origin": "https://evil.example"}).status_code, 403
         )
         self.assertEqual(self.client.post("/leagues/join", json={"code": "ABCDEFGH"}).status_code, 403)
 
@@ -54,7 +54,8 @@ class LeaguesTests(AccountTestCase):
         self.assertEqual(league["name"], "Sunday Golf")
         self.assertEqual(league["role"], "owner")
         self.assertEqual(league["timezone"], "Australia/Sydney")
-        self.assertEqual(league["ruleset_version"], 1)
+        self.assertEqual(league["ruleset_version"], 2)
+        self.assertEqual((league["word_source"], league["holiday_calendar"]), ("random", "AU-NSW"))
         self.assertEqual(len(league["join_code"]), 8)
         self.assertEqual([(m["display_name"], m["role"], m["is_you"]) for m in league["members"]],
                          [("Ada", "owner", True)])
@@ -66,8 +67,10 @@ class LeaguesTests(AccountTestCase):
     def test_invalid_names_and_timezones_are_rejected(self):
         self.sign_in(self.new_subject())
 
-        for payload in ({"name": ""}, {"name": "   "}, {"name": "x" * 61}, {"name": "ok", "timezone": "Nowhere/Land"}):
-            self.assertIn(self.client.post("/leagues", json=payload, headers=ORIGIN).status_code, (422,), payload)
+        for payload in ({"name": ""}, {"name": "   "}, {"name": "x" * 61}, {"name": "ok", "timezone": "Nowhere/Land"},
+                        {"name": "ok", "holiday_calendar": "XX"}, {"name": "ok", "word_source": "mine"}):
+            self.assertEqual(self.create(**payload).status_code, 422, payload)
+        self.assertEqual(self.client.post("/leagues", json={"name": "ok"}, headers=ORIGIN).status_code, 422)
         self.assertEqual(self.create(timezone="Europe/London").json()["league"]["timezone"], "Europe/London")
 
     def test_a_player_can_own_a_limited_number_of_leagues(self):
@@ -94,6 +97,24 @@ class LeaguesTests(AccountTestCase):
         self.assertEqual([m["is_you"] for m in members], [False, True])
         self.assertEqual(scalar("SELECT COUNT(*) FROM dbo.league_members WHERE league_id = ?", league["id"]), 2)
         self.assertEqual(owner.get(f"/leagues/{league['id']}").json()["league"]["member_count"], 2)
+
+    def test_a_player_can_only_be_in_one_league_that_uses_the_days_word(self):
+        owner = self.new_player_client("Owner")
+        guest = self.new_player_client("Guest")
+        first = self.create(owner, name="First", word_source="daily").json()["league"]
+        self.assertEqual(self.create(owner, word_source="daily").status_code, 409)
+        self.assertEqual(self.create(owner).status_code, 201)  # random words are unlimited
+
+        self.assertEqual(self.create(guest, name="Other", word_source="daily").status_code, 201)
+        refused = self.join(first["join_code"], guest)
+        self.assertEqual(refused.status_code, 409)
+        self.assertIn("Other", refused.json()["detail"])
+        self.assertEqual(self.join(first["join_code"], owner).status_code, 200)  # rejoining is still harmless
+
+    def test_the_options_list_the_holiday_calendars(self):
+        options = self.client.get("/leagues/options").json()
+        self.assertEqual(options["default_holiday_calendar"], "AU-NSW")
+        self.assertIn({"code": "NZ", "name": "New Zealand"}, options["holiday_calendars"])
 
     def test_unknown_or_malformed_codes_are_rejected(self):
         self.sign_in(self.new_subject())

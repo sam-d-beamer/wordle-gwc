@@ -1,6 +1,6 @@
 # Wordle Golf League — Rules
 
-**Status:** Draft transcription of the league's existing house rules. Items marked **Needs league decision** are intentionally not invented.
+**Status:** Superseded by [Ruleset 2](RULESET_2.md). Kept as history.
 
 ## 1. Competition structure
 

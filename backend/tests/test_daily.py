@@ -62,7 +62,7 @@ class DailyTests(AccountTestCase):
         self.client.get("/daily")
         game = self.start().json()["game"]
 
-        self.assertEqual(first, {"date": "1990-01-01", "game": None})
+        self.assertEqual(first, {"date": "1990-01-01", "game": None, "league": None})
         self.assertEqual(self.fetch.call_count, 1)
         self.assertEqual(scalar("SELECT answer FROM dbo.daily_puzzles WHERE puzzle_date = ?", DAY), "crane")
         self.assertEqual((game["mode"], game["status"], game["answer"]), ("daily", "in_progress", None))

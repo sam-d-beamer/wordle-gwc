@@ -37,7 +37,7 @@ Signed-in players can open **Play → Daily** to play the day's NYT Wordle word 
 
 ## Leaderboards
 
-Signed-in players can open **Leaderboards** and choose **Overall** or one of their leagues. Overall ranks every player by their Daily and League holes, plus any earlier Solo holes. It shows lifetime points, average per hole, holes played, holes solved, best hole and fastest solve, and players can sort by any column. Practice isn't counted because the browser reports its own result. Overall also lists today's Daily finishers by fewest guesses, then time, without showing the word. A league board shows only that league's holes for its current members, and only members can see it. Lower points are better.
+Signed-in players can open **Leaderboards** and choose **Overall** or one of their leagues. Overall ranks every player by their Daily and League holes, plus any earlier Solo holes. It shows lifetime points, average per hole, holes played, holes solved, best hole and fastest solve, and players can sort by any column. Practice isn't counted because the browser reports its own result. Overall also lists today's Daily finishers by fewest guesses, then time, without showing the word. A league board shows golf points from that league's closed holes for its current members, and only members can see it. Lower points are better.
 
 | Endpoint | Purpose |
 | --- | --- |
@@ -46,7 +46,7 @@ Signed-in players can open **Leaderboards** and choose **Overall** or one of the
 
 ## Hole times
 
-Every finished hole records how long it took in `games.duration_ms`. Daily holes are timed by the server from starting the hole to the last guess. A league game is created at its first guess, so its time starts there. Practice is timed by the browser from the board appearing (or the NYT word arriving) to the last guess. A league hole the owner closes early has no time. Times show at the end of a hole and in Profile.
+Every finished hole records how long it took in `games.duration_ms`. Daily holes are timed by the server from starting the hole to the last guess. A league game is created at its first guess, so its time starts there. Practice is timed by the browser from the board appearing (or the NYT word arriving) to the last guess. A league hole left unfinished has no time. Times show at the end of a hole and in Profile.
 
 Profile shows speed **accolades**: each player's fastest hole in one, eagle, birdie and par from Daily, League and earlier Solo holes. A ★ Record badge marks a time that no player has beaten for that score. Practice times aren't counted because the browser measures them.
 
@@ -63,40 +63,41 @@ There used to be a **Solo** mode with unlimited server-picked words. Daily repla
 
 ## Leagues
 
-Signed-in players can open **Play → Leagues** to create a league, join one with an invite code, and see its members. A league has a name, a timezone (it decides each hole's authoritative date; the league hasn't confirmed one yet, so it defaults to `Australia/Sydney` and can be set when creating), a ruleset version, and a join code written as `XXXX-XXXX` using letters and digits that are hard to confuse. The creator is the one owner, and members are ordered by when they joined, which the phase selector rotation will use later. Only members can see a league or its code, and anyone else gets "not found". Joining is safe to repeat, joins are serialised so the cap holds, a player can own up to 5 leagues, and a league holds up to 30 players. Members can leave; the owner can't.
+Signed-in players can open **Play → Leagues** to create a league, join one with an invite code, and see its members. Whoever creates a league chooses:
+
+- **Words:** the NYT word of the day (`daily`) or random words picked by the server (`random`).
+- **Timezone:** decides which day each hole belongs to. The default is `Australia/Sydney`.
+- **Public holidays:** the calendar that turns May Follow Clues on. The default is New South Wales.
+
+A player can only be in one league that uses the word of the day, because every such league plays the same word. While that league has a series in play, **Daily** opens the league's hole instead of a separate game. A series starts tomorrow if any member has already played today's word, and someone who joins after playing it sits that hole out.
+
+The join code is written as `XXXX-XXXX` using letters and digits that are hard to confuse. The creator is the one owner, and members are ordered by when they joined, which sets the order for choosing start words. Only members can see a league or its code, and anyone else gets "not found". Joining is safe to repeat, joins are serialised so the cap holds, a player can own up to 5 leagues, and a league holds up to 30 players. Members can leave unless they've started today's hole and it hasn't closed yet; the owner can't.
 
 | Endpoint | Purpose |
 | --- | --- |
 | `GET /leagues` | Leagues the player belongs to |
-| `POST /leagues` | Create a league `{"name", "timezone"?}` |
+| `GET /leagues/options` | Public-holiday calendars a new league can follow |
+| `POST /leagues` | Create a league `{"name", "word_source", "timezone"?, "holiday_calendar"?}` |
 | `POST /leagues/join` | Join with `{"code"}` |
 | `GET /leagues/{id}` | League details and members (members only) |
 | `POST /leagues/{id}/leave` | Leave a league |
 
-Holes, competition scoring and standings come next and will build on the pure rules in `league_scoring.py`.
-
 ## League competition
 
-Inside a league the owner opens holes one at a time. Every member plays the same word, and the server picks it, hides it until the hole closes, validates each guess, and scores it (a retried guess is rejected, and concurrent guesses are serialised). A hole follows Ruleset 1's three-hole phases: hole 1 of a phase uses a **common starting word** chosen by that phase's selector (rotating through members in join order), and everyone's first guess must be that word; **last word first** isn't enforced because the league hasn't defined it; and **pick your own** needs nothing. A hole closes when every member has finished, or the owner closes it, in which case anyone unfinished scores +3.
+Leagues play by [Ruleset 2](rulesets/RULESET_2.md). The owner starts a series once everyone has joined, and after that a hole opens every day by itself. A hole closes when every member has finished, or at midnight in the league's timezone, when anyone unfinished scores +3. Results stay hidden until it closes, on the leaderboards too.
 
-When a hole closes, the lowest number of guesses wins the Skins outright and the jackpot resets. If nobody solves it, the Skins jackpot carries to the next hole. If players finish level on guesses the rules can't say who wins (speed isn't defined), so the hole shows **needs a decision** and the owner picks one of the tied players or calls a tie. Each player's play of a hole is a League game in `dbo.games`, and `league_hole_entries` links the hole and player to it. Each decision is saved in `league_hole_adjudications` and standings recalculate from the saved results, so later jackpots follow. Standings add Golf and Skins only. Speedle and MFC appear as **Pending** until the league decides how they are won, HMO isn't scored, the ★ only marks the current lowest total, and everything is labelled **Provisional** until every hole is decided. Members can't leave while a hole is open because how absences work isn't decided.
+Nothing runs on a timer. Each league request first brings the league up to date: it closes a finished or expired hole, scores it, moves the round and series on, and opens today's hole. The league's row is locked while that happens, so simultaneous requests can't open two holes or score one twice. A day when nobody opens the league isn't a hole.
+
+[backend/league_scoring.py](backend/league_scoring.py) holds the rules as pure, tested functions with no database or HTTP code. [backend/league_play.py](backend/league_play.py) loads results, stores what the rules return, and builds the league screen. When a hole closes, each player's golf, skins, Speedle and May Follow Clues points are stored separately in `league_hole_entries`.
 
 | Endpoint | Purpose |
 | --- | --- |
-| `GET /leagues/{id}/holes` | Hole list, the current hole and what the owner can open next |
-| `POST /leagues/{id}/holes` | Owner opens the next hole |
-| `GET /leagues/{id}/holes/{n}` | A hole, your guesses, and other players' progress (results show after it closes) |
-| `POST /leagues/{id}/holes/{n}/common-word` | The selector sets the common starting word |
-| `POST /leagues/{id}/holes/{n}/guesses` | Submit `{"word", "guess_number"}` |
-| `POST /leagues/{id}/holes/{n}/close` | Owner closes the hole |
-| `POST /leagues/{id}/holes/{n}/adjudicate` | Owner decides a level hole |
-| `GET /leagues/{id}/standings` | Hole-by-hole breakdown and totals |
+| `GET /leagues/{id}/play` | The series, today's hole, your guesses, past holes and standings |
+| `POST /leagues/{id}/series` | Owner starts a series |
+| `POST /leagues/{id}/holes/{hole_id}/start-word` | The selector sets the start word |
+| `POST /leagues/{id}/holes/{hole_id}/guesses` | Submit `{"word", "guess_number", "accept_wrong_start"?}` |
 
-Rounds closing after Hole 18, series wins, and leaderboards across rounds are still to come.
-
-## League scoring rules
-
-[backend/league_scoring.py](backend/league_scoring.py) implements the defined parts of [RULESET_1](rulesets/RULESET_1.md) as pure, tested functions: golf points, phases and starting-word rules, selector rotation, Skins jackpots, Speedle, MFC and HMO eligibility, HMO letter classification, round closing, series wins, and league-local play dates. It has no database or HTTP code. Rules the league hasn't decided, such as how Skins winners are chosen or who wins a tied round, are not guessed: they appear as `PENDING` outcomes or as provisional standings.
+A first guess that isn't the required start word is refused unless `accept_wrong_start` is true, and then the hole scores +3.
 
 ## Profile and sign-in
 
@@ -169,4 +170,4 @@ FROM dbo.schema_migrations
 ORDER BY version;
 ```
 
-`001_player_accounts` creates players, provider identities, sessions, and pending OAuth login requests. `002_saved_holes` creates `games` and `game_guesses` for saved solo holes; a filtered unique index allows each player one unfinished hole, and check constraints keep points consistent with the result. `003_leagues` creates `leagues` and `league_members`, with a unique join code per league and a filtered unique index that allows exactly one owner per league. `004_league_holes` creates `league_holes`, `league_hole_entries`, `league_hole_guesses` and `league_hole_adjudications`; a filtered unique index allows one open hole per league, and check constraints keep results and Skins outcomes consistent. `005_unified_games` moves every saved game into `games`. It adds a `mode` column (`practice`, `solo` or `league`) and a `client_ref` for Practice saves. It moves each league entry's result into a League game and its guesses into `game_guesses`, keeping their timestamps. It then drops `league_hole_guesses` and reduces `league_hole_entries` to `(hole_id, player_id, game_id)`, with `game_id` unique and referencing `games`. The one-unfinished-hole rule now applies to Solo games only, and only League games can be did-not-finish. `006_daily_puzzles` adds `daily_puzzles` (one stored word per date) and `daily_games`, which links each player's Daily game to its date, one per player per day. `007_hole_times` adds `games.duration_ms` and fills it in for finished server-scored games from their saved start and finish times. **Release 005 together with the API version that expects it.** Earlier API versions read the dropped league columns, and this version needs the new ones. Dates are stored in UTC. Session, state, and browser-token hashes use the 32 raw bytes of SHA-256.
+`001_player_accounts` creates players, provider identities, sessions, and pending OAuth login requests. `002_saved_holes` creates `games` and `game_guesses` for saved solo holes; a filtered unique index allows each player one unfinished hole, and check constraints keep points consistent with the result. `003_leagues` creates `leagues` and `league_members`, with a unique join code per league and a filtered unique index that allows exactly one owner per league. `004_league_holes` creates `league_holes`, `league_hole_entries`, `league_hole_guesses` and `league_hole_adjudications`; a filtered unique index allows one open hole per league, and check constraints keep results and Skins outcomes consistent. `005_unified_games` moves every saved game into `games`. It adds a `mode` column (`practice`, `solo` or `league`) and a `client_ref` for Practice saves. It moves each league entry's result into a League game and its guesses into `game_guesses`, keeping their timestamps. It then drops `league_hole_guesses` and reduces `league_hole_entries` to `(hole_id, player_id, game_id)`, with `game_id` unique and referencing `games`. The one-unfinished-hole rule now applies to Solo games only, and only League games can be did-not-finish. `006_daily_puzzles` adds `daily_puzzles` (one stored word per date) and `daily_games`, which links each player's Daily game to its date, one per player per day. `007_hole_times` adds `games.duration_ms` and fills it in for finished server-scored games from their saved start and finish times. `008_ruleset_2` sets up Ruleset 2. It adds each league's `word_source` and `holiday_calendar`, creates `league_series`, `league_rounds` and `league_tiebreakers`, and stores each part of a score in `league_hole_entries`. Existing leagues keep their name, members and code, get random words, and wait for their owner to start a series. Their old holes are kept without a round, so they no longer count. **Release 008 together with its API and frontend versions**, because the league endpoints changed. **Release 005 together with the API version that expects it.** Earlier API versions read the dropped league columns, and this version needs the new ones. Dates are stored in UTC. Session, state, and browser-token hashes use the 32 raw bytes of SHA-256.

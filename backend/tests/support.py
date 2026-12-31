@@ -30,7 +30,7 @@ def database_available():
             cursor.fetchone()
             cursor.execute("SELECT COUNT(*) FROM dbo.leagues")
             cursor.fetchone()
-            cursor.execute("SELECT COUNT(*) FROM dbo.league_holes")
+            cursor.execute("SELECT COUNT(*) FROM dbo.league_series")
             cursor.fetchone()
         return True
     except (DatabaseConfigurationError, mssql_python.Error):

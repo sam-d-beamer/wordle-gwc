@@ -18,6 +18,7 @@ import league_scoring as scoring
 from auth import NO_STORE, database_unavailable, no_store, require_player, require_same_origin
 from database import DatabaseConfigurationError, get_connection
 from games import GuessRequest, apply_guess, game_view, load_guesses
+from leagues import daily_league
 
 logger = logging.getLogger(__name__)
 
@@ -95,9 +96,34 @@ def find_daily_game(cursor, day, player_id, *, lock=False):
     return cursor.fetchone()
 
 
-def daily_view(cursor, day, game):
+def daily_view(cursor, day, game, league=None):
     view = game_view(game, load_guesses(cursor, game[0]), "daily") if game else None
-    return {"date": day.isoformat(), "game": view}
+    return {"date": day.isoformat(), "game": view, "league": league}
+
+
+def league_in_play(cursor, player_id, day):
+    """The player's league that is using the day's word, which they play there instead of in Daily."""
+    league = daily_league(cursor, player_id)
+    if league is None:
+        return None
+    cursor.execute(
+        "SELECT 1 FROM dbo.league_series WHERE league_id = ? AND completed_at IS NULL AND starts_on <= ?",
+        (league["id"], day),
+    )
+    return league if cursor.fetchone() else None
+
+
+def played_in_a_league(cursor, player_id, day):
+    cursor.execute(
+        """
+        SELECT 1 FROM dbo.league_hole_entries AS e
+        JOIN dbo.league_holes AS h ON h.id = e.hole_id
+        JOIN dbo.leagues AS l ON l.id = h.league_id
+        WHERE e.player_id = ? AND h.play_date = ? AND l.word_source = 'daily'
+        """,
+        (str(player_id), day),
+    )
+    return cursor.fetchone() is not None
 
 
 @daily_router.get("")
@@ -107,8 +133,12 @@ def get_daily(request: Request, response: Response):
     try:
         with get_connection() as connection, connection.cursor() as cursor:
             player_id = require_player(cursor, request)[0]
-            ensure_puzzle(cursor, day)
-            return daily_view(cursor, day, find_daily_game(cursor, day, player_id))
+            game = find_daily_game(cursor, day, player_id)
+            # A Daily hole started before the league came into play can still be finished here.
+            league = None if game else league_in_play(cursor, player_id, day)
+            if league is None:
+                ensure_puzzle(cursor, day)
+            return daily_view(cursor, day, game, league)
     except (DatabaseConfigurationError, mssql_python.Error) as error:
         raise database_unavailable(error) from None
 
@@ -126,6 +156,10 @@ def start_daily(request: Request, response: Response):
             cursor.execute("SELECT id FROM dbo.players WITH (UPDLOCK, ROWLOCK) WHERE id = ?", (str(player_id),))
             game = find_daily_game(cursor, day, player_id)
             if game is None:
+                if league := league_in_play(cursor, player_id, day):
+                    raise HTTPException(status_code=409, detail=f"Play today's word in {league['name']}.", headers=NO_STORE)
+                if played_in_a_league(cursor, player_id, day):
+                    raise HTTPException(status_code=409, detail="You've already played today's word in a league.", headers=NO_STORE)
                 cursor.execute(
                     "INSERT INTO dbo.games (player_id, answer, mode) OUTPUT inserted.id VALUES (?, ?, 'daily')",
                     (str(player_id), answer),

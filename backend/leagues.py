@@ -1,4 +1,4 @@
-"""Leagues: create, join by code, and see members. Scoring and competition build on this."""
+"""Leagues: create, join by code, and see members. league_play.py runs the competition inside one."""
 
 import logging
 import secrets
@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from auth import NO_STORE, database_unavailable, no_store, require_player, require_same_origin
 from database import DatabaseConfigurationError, get_connection
+from holiday_calendars import CALENDARS, DEFAULT_CALENDAR
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +28,9 @@ MAX_MEMBERS = 30
 class CreateLeague(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     timezone: str = Field(default=DEFAULT_TIMEZONE, max_length=64)
+    # 'daily' plays the day's NYT Wordle; 'random' plays a word picked by the server.
+    word_source: str = Field(pattern="^(daily|random)$")
+    holiday_calendar: str = Field(default=DEFAULT_CALENDAR, max_length=16)
 
 
 class JoinLeague(BaseModel):
@@ -61,7 +65,27 @@ def league_summary(row):
         "member_count": row[3],
         "timezone": row[4],
         "ruleset_version": row[5],
+        "word_source": row[6],
     }
+
+
+def daily_league(cursor, player_id):
+    """The one league this player is in that uses the day's word, or None."""
+    cursor.execute(
+        """
+        SELECT l.id, l.name FROM dbo.league_members AS m JOIN dbo.leagues AS l ON l.id = m.league_id
+        WHERE m.player_id = ? AND l.word_source = 'daily'
+        """,
+        (str(player_id),),
+    )
+    row = cursor.fetchone()
+    return {"id": str(row[0]), "name": row[1]} if row else None
+
+
+def require_no_daily_league(cursor, player_id):
+    """Call with the player's row locked, so two requests can't both pass."""
+    if league := daily_league(cursor, player_id):
+        raise error(409, f"You're already in {league['name']}, which plays the day's word. You can only be in one league that does.")
 
 
 def membership(cursor, league_id, player_id, *, lock=False):
@@ -76,7 +100,7 @@ def membership(cursor, league_id, player_id, *, lock=False):
 
 def league_detail(cursor, league_id, player_id, role):
     cursor.execute(
-        "SELECT id, name, join_code, timezone, ruleset_version, created_at FROM dbo.leagues WHERE id = ?",
+        "SELECT id, name, join_code, timezone, ruleset_version, created_at, word_source, holiday_calendar FROM dbo.leagues WHERE id = ?",
         (str(league_id),),
     )
     league = cursor.fetchone()
@@ -105,6 +129,9 @@ def league_detail(cursor, league_id, player_id, role):
         "name": league[1],
         "timezone": league[3],
         "ruleset_version": league[4],
+        "word_source": league[6],
+        "holiday_calendar": league[7],
+        "holiday_calendar_name": CALENDARS[league[7]][0],
         "created_at": league[5].isoformat() + "Z",
         "role": role,
         "members": members,
@@ -124,7 +151,7 @@ def my_leagues(request: Request, response: Response):
                 """
                 SELECT l.id, l.name, m.role,
                        (SELECT COUNT(*) FROM dbo.league_members AS c WHERE c.league_id = l.id),
-                       l.timezone, l.ruleset_version
+                       l.timezone, l.ruleset_version, l.word_source
                 FROM dbo.league_members AS m
                 JOIN dbo.leagues AS l ON l.id = m.league_id
                 WHERE m.player_id = ?
@@ -137,6 +164,15 @@ def my_leagues(request: Request, response: Response):
         raise database_unavailable(exc) from None
 
 
+@leagues_router.get("/options")
+def league_options():
+    """The public-holiday calendars a new league can follow."""
+    return {
+        "holiday_calendars": [{"code": code, "name": calendar[0]} for code, calendar in CALENDARS.items()],
+        "default_holiday_calendar": DEFAULT_CALENDAR,
+    }
+
+
 @leagues_router.post("", status_code=201)
 def create_league(body: CreateLeague, request: Request, response: Response):
     require_same_origin(request)
@@ -146,6 +182,8 @@ def create_league(body: CreateLeague, request: Request, response: Response):
         raise error(422, "Give the league a name.")
     if not valid_timezone(body.timezone):
         raise error(422, "That timezone isn't recognised.")
+    if body.holiday_calendar not in CALENDARS:
+        raise error(422, "That public-holiday calendar isn't available.")
     try:
         with get_connection() as connection, connection.cursor() as cursor:
             player_id = require_player(cursor, request)[0]
@@ -154,6 +192,8 @@ def create_league(body: CreateLeague, request: Request, response: Response):
             cursor.execute("SELECT COUNT(*) FROM dbo.leagues WHERE created_by = ?", (str(player_id),))
             if cursor.fetchone()[0] >= MAX_OWNED_LEAGUES:
                 raise error(409, f"You can own up to {MAX_OWNED_LEAGUES} leagues.")
+            if body.word_source == "daily":
+                require_no_daily_league(cursor, player_id)
 
             for _ in range(10):
                 code = new_join_code()
@@ -165,11 +205,11 @@ def create_league(body: CreateLeague, request: Request, response: Response):
 
             cursor.execute(
                 """
-                INSERT INTO dbo.leagues (name, join_code, timezone, created_by)
+                INSERT INTO dbo.leagues (name, join_code, timezone, created_by, word_source, holiday_calendar)
                 OUTPUT inserted.id
-                VALUES (?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?)
                 """,
-                (name, code, body.timezone, str(player_id)),
+                (name, code, body.timezone, str(player_id), body.word_source, body.holiday_calendar),
             )
             league_id = cursor.fetchone()[0]
             cursor.execute(
@@ -192,7 +232,7 @@ def join_league(body: JoinLeague, request: Request, response: Response):
             if len(code) != CODE_LENGTH:
                 raise error(404, "No league has that code.")
             # Locking the league row serialises joins, so the member cap holds under concurrency.
-            cursor.execute("SELECT id FROM dbo.leagues WITH (UPDLOCK, ROWLOCK) WHERE join_code = ?", (code,))
+            cursor.execute("SELECT id, word_source FROM dbo.leagues WITH (UPDLOCK, ROWLOCK) WHERE join_code = ?", (code,))
             league = cursor.fetchone()
             if league is None:
                 raise error(404, "No league has that code.")
@@ -202,6 +242,9 @@ def join_league(body: JoinLeague, request: Request, response: Response):
                 cursor.execute("SELECT COUNT(*) FROM dbo.league_members WHERE league_id = ?", (str(league_id),))
                 if cursor.fetchone()[0] >= MAX_MEMBERS:
                     raise error(409, "That league is full.")
+                if league[1] == "daily":
+                    cursor.execute("SELECT id FROM dbo.players WITH (UPDLOCK, ROWLOCK) WHERE id = ?", (str(player_id),))
+                    require_no_daily_league(cursor, player_id)
                 cursor.execute(
                     "INSERT INTO dbo.league_members (league_id, player_id) VALUES (?, ?)",
                     (str(league_id), str(player_id)),
@@ -239,12 +282,16 @@ def leave_league(league_id: UUID, request: Request):
                 raise error(404, "League not found.")
             if role == "owner":
                 raise error(409, "The owner can't leave their league.")
-            # Leaving mid-hole would change who the hole is scored against; how absences work is undecided.
+            # Someone who has started today's hole counts towards its result, so they stay until it closes.
             cursor.execute(
-                "SELECT 1 FROM dbo.league_holes WHERE league_id = ? AND status = 'open'", (str(league_id),)
+                """
+                SELECT 1 FROM dbo.league_holes AS h JOIN dbo.league_hole_entries AS e ON e.hole_id = h.id
+                WHERE h.league_id = ? AND h.status = 'open' AND e.player_id = ?
+                """,
+                (str(league_id), str(player_id)),
             )
             if cursor.fetchone():
-                raise error(409, "You can leave once the current hole is finished.")
+                raise error(409, "You can leave once today's hole is finished.")
             cursor.execute(
                 "DELETE FROM dbo.league_members WHERE league_id = ? AND player_id = ?",
                 (str(league_id), str(player_id)),
