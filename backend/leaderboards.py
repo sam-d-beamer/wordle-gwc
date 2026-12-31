@@ -16,14 +16,21 @@ from leagues import error, membership
 leaderboards_router = APIRouter(prefix="/leaderboards")
 
 SCORED_MODES = ("daily", "solo", "league")
+# League results stay hidden until their hole closes, so its games don't count until then.
+NOT_IN_AN_OPEN_HOLE = """NOT EXISTS (
+    SELECT 1 FROM dbo.league_hole_entries AS oe JOIN dbo.league_holes AS oh ON oh.id = oe.hole_id
+    WHERE oe.game_id = g.id AND oh.status = 'open'
+)"""
 FINISHED = "g.status IN ('solved', 'unsolved', 'dnf')"
-STATS_COLUMNS = f"""
+STATS_COLUMNS = """
     COUNT(g.id),
     COALESCE(SUM(CASE WHEN g.status = 'solved' THEN 1 ELSE 0 END), 0),
     COALESCE(SUM(CAST(g.points AS int)), 0),
     MIN(g.points),
     MIN(CASE WHEN g.status = 'solved' THEN g.duration_ms END)
 """
+# In a league the wrong start word scores +3 however the hole went.
+LEAGUE_STATS_COLUMNS = STATS_COLUMNS.replace("g.points", "COALESCE(e.golf_points, g.points)")
 
 
 def player_row(player_id, name, holes, solved, points, best, fastest, viewer_id):
@@ -75,7 +82,7 @@ def overall(request: Request, response: Response):
                 f"""
                 SELECT p.id, p.display_name, {STATS_COLUMNS}
                 FROM dbo.games AS g JOIN dbo.players AS p ON p.id = g.player_id
-                WHERE g.mode IN ('daily', 'solo', 'league') AND {FINISHED}
+                WHERE g.mode IN ('daily', 'solo', 'league') AND {FINISHED} AND {NOT_IN_AN_OPEN_HOLE}
                 GROUP BY p.id, p.display_name
                 """
             )
@@ -104,10 +111,11 @@ def league_board(league_id: UUID, request: Request, response: Response):
             # Current members only, including those who haven't finished a hole yet.
             cursor.execute(
                 f"""
-                SELECT p.id, p.display_name, {STATS_COLUMNS}
+                SELECT p.id, p.display_name, {LEAGUE_STATS_COLUMNS}
                 FROM dbo.league_members AS m
                 JOIN dbo.players AS p ON p.id = m.player_id
-                LEFT JOIN dbo.league_holes AS h ON h.league_id = m.league_id
+                LEFT JOIN dbo.league_holes AS h
+                    ON h.league_id = m.league_id AND h.round_id IS NOT NULL AND h.status = 'closed'
                 LEFT JOIN dbo.league_hole_entries AS e ON e.hole_id = h.id AND e.player_id = m.player_id
                 LEFT JOIN dbo.games AS g ON g.id = e.game_id AND {FINISHED}
                 WHERE m.league_id = ?

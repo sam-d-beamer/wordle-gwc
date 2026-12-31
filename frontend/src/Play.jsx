@@ -3,6 +3,8 @@ import { accountRequest } from './account.js'
 import { GameBoard, GuessAnnouncement, Keyboard } from './GameBoard.jsx'
 import { getGameKey } from './keyboard.js'
 import { describeFinishedHole, formatDuration, formatPoints, nextDraft, PLAY_SOURCES } from './play.js'
+import { errorMessage } from './leagues.js'
+import Leagues from './Leagues.jsx'
 import { MAX_GUESSES, WORD_LENGTH } from './practice.js'
 import { Loading, SignInLink } from './Waking.jsx'
 
@@ -15,6 +17,8 @@ export default function Play({ account, source = 'daily' }) {
   const [hole, setHole] = useState(null)
   // Daily holes belong to a date.
   const [date, setDate] = useState(null)
+  // The league that plays the day's word, when the player has one in play.
+  const [league, setLeague] = useState(null)
   const [draft, setDraft] = useState('')
   const [message, setMessage] = useState('')
   const [status, setStatus] = useState('loading')
@@ -43,6 +47,7 @@ export default function Play({ account, source = 'daily' }) {
         if (controller.signal.aborted) return
         setHole(body.game)
         setDate(body.date ?? null)
+        setLeague(body.league ?? null)
         setStatus('ready')
       } catch {
         if (!controller.signal.aborted) setStatus('error')
@@ -64,6 +69,10 @@ export default function Play({ account, source = 'daily' }) {
       }
       if (response.status === 503) {
         setMessage('Today’s word isn’t available yet. Try again soon.')
+        return
+      }
+      if (response.status === 409) {
+        setMessage(errorMessage(await response.json().catch(() => null), 'You can’t play Daily today.'))
         return
       }
       if (!response.ok) throw new Error('Start request failed')
@@ -158,6 +167,9 @@ export default function Play({ account, source = 'daily' }) {
       setDraft((current) => nextDraft(current, key))
     }
   }
+
+  // The day's word is played in the league, so Daily opens it.
+  if (user && league && !hole) return <Leagues key={league.id} account={account} initialLeague={league.id} />
 
   let body
   if (account.status === 'loading' || (user && status === 'loading')) {

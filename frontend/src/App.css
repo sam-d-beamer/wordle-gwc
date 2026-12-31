@@ -554,7 +554,8 @@
   font-weight: 700;
 }
 
-.player-states {
+.player-states,
+.hole-stakes {
   margin: 0;
   padding-left: 20px;
   font-size: 0.9rem;
@@ -761,21 +762,20 @@ body:has(.nav-toggle[aria-expanded='false']) .practice {
 }
 
 [data-feedback='correct'] {
-  border-color: var(--accent);
-  background: var(--accent);
+  border-color: #6aaa64;
+  background: #6aaa64;
   color: #fff;
 }
 
 [data-feedback='present'] {
-  border-color: #8c6923;
-  border-style: dashed;
-  background: #f4d178;
-  color: #2b220f;
+  border-color: #c9b458;
+  background: #c9b458;
+  color: #fff;
 }
 
 [data-feedback='absent'] {
-  border-color: #515673;
-  background: #515673;
+  border-color: #787c7e;
+  background: #787c7e;
   color: #fff;
 }
 

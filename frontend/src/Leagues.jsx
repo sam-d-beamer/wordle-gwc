@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { accountRequest } from './account.js'
-import { DEFAULT_TIMEZONE, errorMessage, formatJoinCode, isJoinCode, normalizeJoinCode, timezoneOptions } from './leagues.js'
+import { DEFAULT_CALENDAR, DEFAULT_TIMEZONE, errorMessage, formatJoinCode, isJoinCode, normalizeJoinCode, timezoneOptions } from './leagues.js'
 import LeagueHoles from './LeagueHoles.jsx'
 import { Loading, SignInLink } from './Waking.jsx'
 
@@ -81,7 +81,7 @@ function LeagueDetail({ id, onBack, onLeft, api, userId }) {
       {status === 'ready' && league && (
         <>
           <h2>{league.name}</h2>
-          <p>{league.member_count} {league.member_count === 1 ? 'player' : 'players'} · {league.timezone} · Ruleset {league.ruleset_version}</p>
+          <p>{league.member_count} {league.member_count === 1 ? 'player' : 'players'} · {league.word_source === 'daily' ? 'NYT word of the day' : 'Random words'} · {league.timezone} · {league.holiday_calendar_name} public holidays</p>
           <div className="join-code">
             <span>Invite code</span>
             <strong aria-label={`Invite code ${league.join_code.split('').join(' ')}`}>{formatJoinCode(league.join_code)}</strong>
@@ -97,7 +97,6 @@ function LeagueDetail({ id, onBack, onLeft, api, userId }) {
               </li>
             ))}
           </ol>
-          <p className="league-note">Holes, scoring and standings are below. Speedle and MFC aren’t scored until your league decides how they are won.</p>
           <LeagueHoles leagueId={league.id} isOwner={league.role === 'owner'} api={api} userId={userId} />
           {league.role !== 'owner' && (
             <button className="sign-out-button" type="button" onClick={leave} disabled={busy}>Leave league</button>
@@ -109,16 +108,19 @@ function LeagueDetail({ id, onBack, onLeft, api, userId }) {
   )
 }
 
-export default function Leagues({ account }) {
+export default function Leagues({ account, initialLeague = null }) {
   const { user, expireSession } = account
   const userId = user?.id
   const api = useLeagueApi(expireSession)
   const [leagues, setLeagues] = useState([])
   const [status, setStatus] = useState('loading')
-  const [selected, setSelected] = useState(null)
+  const [selected, setSelected] = useState(initialLeague)
   const [attempt, setAttempt] = useState(0)
   const [name, setName] = useState('')
   const [timezone, setTimezone] = useState(DEFAULT_TIMEZONE)
+  const [wordSource, setWordSource] = useState('')
+  const [calendars, setCalendars] = useState([DEFAULT_CALENDAR])
+  const [calendar, setCalendar] = useState(DEFAULT_CALENDAR.code)
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -139,6 +141,16 @@ export default function Leagues({ account }) {
       .catch(() => current && setStatus('error'))
     return () => { current = false }
   }, [api, attempt, userId])
+
+  useEffect(() => {
+    if (!userId) return undefined
+    let current = true
+    // If this fails the form still offers the default calendar.
+    api('/leagues/options')
+      .then(({ ok, data }) => current && ok && setCalendars(data.holiday_calendars))
+      .catch(() => {})
+    return () => { current = false }
+  }, [api, userId])
 
   async function submit(path, body, onSuccess, failure) {
     setBusy(true)
@@ -171,7 +183,11 @@ export default function Leagues({ account }) {
       setMessage('Give the league a name.')
       return
     }
-    submit('/leagues', { name, timezone }, showLeague, 'Could not create the league.')
+    if (!wordSource) {
+      setMessage('Choose which words the league plays.')
+      return
+    }
+    submit('/leagues', { name, timezone, word_source: wordSource, holiday_calendar: calendar }, showLeague, 'Could not create the league.')
   }
 
   function joinLeague(event) {
@@ -259,11 +275,23 @@ export default function Leagues({ account }) {
           <form className="league-form" onSubmit={createLeague}>
             <label htmlFor="league-name">League name</label>
             <input id="league-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={60} autoComplete="off" />
+            <label htmlFor="league-words">Words</label>
+            <select id="league-words" value={wordSource} onChange={(event) => setWordSource(event.target.value)}>
+              <option value="" disabled>Choose…</option>
+              <option value="daily">NYT word of the day</option>
+              <option value="random">Random words</option>
+            </select>
+            <p className="league-note">Each player can only be in one league that plays the word of the day. While its series is on, they play that word in the league instead of in Daily.</p>
             <label htmlFor="league-timezone">Timezone</label>
             <select id="league-timezone" value={timezone} onChange={(event) => setTimezone(event.target.value)}>
               {zones.map((zone) => <option key={zone} value={zone}>{zone}</option>)}
             </select>
-            <p className="league-note">The timezone decides which day each hole belongs to. It’s one of the details your league still needs to confirm.</p>
+            <p className="league-note">A new hole opens at midnight here, and anyone who hasn’t finished the last one scores +3.</p>
+            <label htmlFor="league-calendar">Public holidays</label>
+            <select id="league-calendar" value={calendar} onChange={(event) => setCalendar(event.target.value)}>
+              {calendars.map(({ code: value, name: label }) => <option key={value} value={value}>{label}</option>)}
+            </select>
+            <p className="league-note">May Follow Clues is on at weekends and on these holidays.</p>
             <button className="account-button" type="submit" disabled={busy}>Create league</button>
           </form>
           {message && <p role="alert">{message}</p>}

@@ -6,6 +6,7 @@ requires-python = ">=3.13"
 dependencies = [
     "fastapi",
     "google-auth>=2.63.1",
+    "holidays",
     "mssql-python>=1.17",
     "python-dotenv",
     "requests>=2.34.2",

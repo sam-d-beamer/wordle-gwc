@@ -82,20 +82,30 @@ class LeaderboardTests(AccountTestCase):
         owner = self.new_player_client("Owner")
         member = self.new_player_client("Member")
         outsider = self.new_player_client("Outsider")
-        league = owner.post("/leagues", json={"name": "Board League"}, headers=ORIGIN).json()["league"]
+        league = owner.post("/leagues", json={"name": "Board League", "word_source": "random"}, headers=ORIGIN).json()["league"]
         member.post("/leagues/join", json={"code": league["join_code"]}, headers=ORIGIN)
         base = f"/leagues/{league['id']}"
-        owner.post(f"{base}/holes", headers=ORIGIN)
-        owner.post(f"{base}/holes/1/common-word", json={"word": "about"}, headers=ORIGIN)
-        for number, word in enumerate(["about", "crane"], start=1):
-            owner.post(f"{base}/holes/1/guesses", json={"word": word, "guess_number": number}, headers=ORIGIN)
-        seed_game(player_id_of(member), 1)                                          # not a league hole
+        hole = owner.post(f"{base}/series", headers=ORIGIN).json()["hole"]["id"]
+        owner.post(f"{base}/holes/{hole}/start-word", json={"word": "about"}, headers=ORIGIN)
 
-        board = member.get(f"/leaderboards/leagues/{league['id']}").json()
+        def play(client, words, **extra):
+            for number, word in enumerate(words, start=1):
+                client.post(f"{base}/holes/{hole}/guesses", json={"word": word, "guess_number": number, **extra}, headers=ORIGIN)
+
+        play(owner, ["about", "crane"])
+        seed_game(player_id_of(member), 1)                                          # not a league hole
+        board_of = lambda: member.get(f"/leaderboards/leagues/{league['id']}").json()
+
+        # The owner's result stays hidden until the member has finished too.
+        self.assertEqual([row["holes"] for row in board_of()["players"]], [0, 0])
+        self.assertEqual(self.mine(member.get("/leaderboards/overall").json(), member)["holes"], 1)
+        self.assertNotIn(player_id_of(owner), [row["player_id"] for row in member.get("/leaderboards/overall").json()["players"]])
+        play(member, ["actor", "crane"], accept_wrong_start=True)
+        board = board_of()
 
         self.assertEqual(board["league"]["name"], "Board League")
         self.assertEqual([(row["display_name"], row["holes"], row["points"]) for row in board["players"]],
-                         [("Owner", 1, -2), ("Member", 0, None)])
+                         [("Owner", 1, -2), ("Member", 1, 3)])
         self.assertEqual(outsider.get(f"/leaderboards/leagues/{league['id']}").status_code, 404)
 
 

@@ -1,4 +1,5 @@
 export const DEFAULT_TIMEZONE = 'Australia/Sydney'
+export const DEFAULT_CALENDAR = { code: 'AU-NSW', name: 'New South Wales' }
 
 // Join codes are 8 characters; show them as XXXX-XXXX so they're easy to read out.
 export function formatJoinCode(code) {

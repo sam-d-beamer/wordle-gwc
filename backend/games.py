@@ -26,7 +26,6 @@ FEEDBACK_NAMES = {"c": "correct", "p": "present", "a": "absent"}
 ELAPSED_MS = "CAST(GREATEST(0, LEAST(DATEDIFF_BIG(millisecond, started_at, SYSUTCDATETIME()), 2147483647)) AS int)"
 # The longest a browser-timed Practice hole can claim (a day).
 MAX_PRACTICE_MS = 24 * 60 * 60 * 1000
-RECENT_ANSWERS_TO_AVOID = 150
 
 
 class GuessRequest(BaseModel):
@@ -67,17 +66,18 @@ def load_guesses(cursor, game_id):
     return [(row[0], row[1]) for row in cursor.fetchall()]
 
 
-def apply_guess(cursor, game, word, guess_number):
+def apply_guess(cursor, game, word, guess_number, *, also_valid=None):
     """Validate, score and save one guess on a locked (id, status, attempts, points, answer, ...) game row.
 
-    The answer always counts as a valid guess, even if a daily answer is missing from the word list.
+    The answer always counts as a valid guess, even if a daily answer is missing from the word list, and so
+    does also_valid (a league's required start word).
     """
     game_id, status, attempts, _, answer = game[:5]
     if status != "in_progress":
         raise HTTPException(status_code=409, detail="This hole is already finished.", headers=NO_STORE)
     if guess_number != attempts + 1:
         raise HTTPException(status_code=409, detail="Your board is out of date.", headers=NO_STORE)
-    if word != answer and not is_valid_guess(word):
+    if word not in (answer, also_valid) and not is_valid_guess(word):
         raise HTTPException(status_code=422, detail="That word isn't in the word list.", headers=NO_STORE)
 
     attempts += 1
